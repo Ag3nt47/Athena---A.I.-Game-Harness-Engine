@@ -43,6 +43,12 @@ Teach Athena a task in the Unity practice range, then give it a second environme
 
 If Athena stalls or needs help, the player can take over immediately and demonstrate the next move. Athena will release its held inputs, record what led up to the takeover and what the player did, and use that correction as a candidate lesson. Once control returns to Athena, a replay or a fresh attempt can check whether the lesson helps in the same situation.
 
+## Step aside, recall a strategy, and continue
+
+When Athena is unsure what to do, it can move to a safe in-game spot or pause if the game allows it. It can then look up relevant strategies, routes, or past player corrections from the slower data drive and bring the useful parts into RAM. Before continuing, Athena will check that the strategy still fits the current situation.
+
+The lookup will run in the background. Immediate controls and frequently used skills will stay in RAM so Athena can respond while the drive is busy. If Athena cannot safely step aside or find a relevant lesson, it can use a known fallback or ask the player to take over.
+
 ## Local data storage
 
 On Windows, the planned data location is `F:\Athena` when the F drive is available. The data folder will be configurable so Athena can use a different location on another machine. Recordings, replay clips, training data, and learned playbooks will live there outside the source checkout. If the configured drive is missing, Athena should prompt for another location before recording.
