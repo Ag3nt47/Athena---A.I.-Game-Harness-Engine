@@ -73,6 +73,6 @@ On Windows, the planned data location is `F:\Athena` when the F drive is availab
 
 ## Intended scope
 
-Athena is designed to support different game modes, including single-player, co-op, and multiplayer where the game supports the intended integration. The first MCC test remains the offline campaign using its official anti-cheat-disabled launch option. Controller output is opt-in and stops outside active gameplay, on focus loss, or when the player takes over. The assisted bridge reads player state only. Personal recordings and game assets stay outside the repository.
+Athena is a general-purpose gameplay harness designed to learn across games. Development starts with the offline Halo MCC campaign using its official anti-cheat-disabled launch option. Online co-op and multiplayer are also design targets, with support to be validated per game and mode where automation is allowed. Controller output is opt-in and stops outside active gameplay, on focus loss, or when the player takes over. The assisted bridge reads player state only. Personal recordings and game assets stay outside the repository.
 
 **Status:** Design draft and local prototyping plan. Builds and downloads are coming later.
