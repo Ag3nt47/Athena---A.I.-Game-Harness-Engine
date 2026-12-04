@@ -4,9 +4,22 @@
 
 *A standalone AI gameplay harness that learns from your demonstrations.*
 
-Athena is designed to turn a player's demonstrations, corrections, and commentary into a playbook an AI agent can use and improve. The first target is the offline **Halo: Combat Evolved Anniversary** campaign in **Halo: The Master Chief Collection** on Steam.
+Athena is designed to turn a player's demonstrations, corrections, and commentary into a playbook an AI agent can use and improve. The first planned commercial-game target is the offline **Halo: Combat Evolved Anniversary** campaign in **Halo: The Master Chief Collection** on Steam, after validation in Athena’s own practice range.
 
 The Windows PC will run the game, capture gameplay, and handle immediate controller decisions. A paired Mac can run the strategist, review recordings, and host the operator console. Athena is designed to run standalone, with Consilium available as an optional integration.
+
+## Long-term vision
+
+Athena aims to let local and online AI models learn unfamiliar games through observation, demonstrations, practice, and human correction. The goal is to carry skills from one game to another and keep those skills when switching models.
+
+- **Replaceable AI models.** A shared observation and action interface will let adapters connect online or local models. Vision models can inspect frames, and text-only models can work from structured observations. Athena will keep time-sensitive input and stop controls local.
+- **Learn an unfamiliar game.** Start with a small goal, identify or relearn controls, watch a demonstration, try the task, and ask for help when confidence is low. Use screen and sound as the baseline and save verified discoveries in the game’s playbook.
+- **Carry skills across games.** Keep skills such as reading menus, following waypoints, and recognizing interaction prompts separate from a particular game’s controls and HUD. Verify transfer in a second environment before treating a skill as reusable.
+- **Optional coordination.** Athena owns the observation, action, and learning interfaces. Consilium can coordinate the Windows PC and Mac, route work to models, and organize review sessions. Athena is also designed to work standalone with a local model.
+
+### First transfer test
+
+Teach Athena a task in the Unity practice range, then give it a second environment with a different layout and remapped controls. Compare how many demonstrations it needs against a fresh start. Repeat with a cloud model and a local model using the same interface. The range’s ground truth is for grading and training. The playing agent will use screen and sound.
 
 ## Planned features
 
@@ -28,7 +41,7 @@ The Windows PC will run the game, capture gameplay, and handle immediate control
 
 ## First development milestones
 
-1. Benchmark game performance on the Windows PC with capture and detector load.
+1. Bring up the Unity practice range and run the starter tests. Benchmark the Windows PC with capture and detector load.
 2. Verify focus-loss, stop-hotkey, and physical-controller takeover behavior, including clearing held inputs and rejecting stale commands.
 3. Record and replay a short campaign segment, then validate assisted observations and demonstrated route following.
 4. Add paired Mac planning, review, and local-model play before evaluating screen-only campaign runs.
