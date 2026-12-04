@@ -71,6 +71,10 @@ On Windows, the planned data location is `F:\Athena` when the F drive is availab
 4. Add paired Mac planning, review, and local-model play before evaluating screen-only campaign runs.
 5. Package the standalone harness, the optional HUD, and Consilium integration.
 
+## Possible research additions
+
+- **Training and evaluation inspired by Quake III Capture the Flag.** Explore self-play, varied opponents and starting conditions, and evaluation on unfamiliar scenarios using Athena’s own implementation and Unity practice range. Compare a baseline against runs with player takeovers to see whether human corrections improve later attempts. [Jaderberg et al., *Human-level performance in 3D multiplayer games with population-based reinforcement learning*](https://arxiv.org/abs/1807.01281)
+
 ## Intended scope
 
 Athena is a general-purpose gameplay harness designed to learn across games. Development starts with the offline Halo MCC campaign using its official anti-cheat-disabled launch option. Online co-op and multiplayer are also design targets, with support to be validated per game and mode where automation is allowed. Controller output is opt-in and stops outside active gameplay, on focus loss, or when the player takes over. The assisted bridge reads player state only. Personal recordings and game assets stay outside the repository.
