@@ -39,6 +39,16 @@ Teach Athena a task in the Unity practice range, then give it a second environme
 | Optional Consilium add-on | Provide approval-gated installation, paired Windows and Mac coordination, session health and stop controls, and a Game Mode screen. |
 | Later research | Explore inferred controller actions from video, human-approved behavior modules, and fine-tuned movement policies evaluated against the replay bench. |
 
+## HUD and console themes
+
+Athena will start in **Modern Cyber**. A theme picker in settings will let you switch the HUD and console among three styles and remember your choice.
+
+| Theme | Look |
+| --- | --- |
+| **Modern Cyber** · default | Dark navy panels, thin blue and cyan outlines, and amber alerts, based on the blue visor draft. |
+| **Retro ’84** | Squared panels, monospaced readouts, and warm arcade accents, based on Consilium’s Retro ’84 theme. |
+| **Green Phosphor** | Bright green monospaced text and linework on near-black, with the look of a futuristic 1980s terminal. |
+
 ## Jump in when Athena gets stuck
 
 If Athena stalls or needs help, the player can take over immediately and demonstrate the next move. Athena will release its held inputs, record what led up to the takeover and what the player did, and use that correction as a candidate lesson. Once control returns to Athena, a replay or a fresh attempt can check whether the lesson helps in the same situation.
