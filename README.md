@@ -39,6 +39,14 @@ Teach Athena a task in the Unity practice range, then give it a second environme
 | Optional Consilium add-on | Provide approval-gated installation, paired Windows and Mac coordination, session health and stop controls, and a Game Mode screen. |
 | Later research | Explore inferred controller actions from video, human-approved behavior modules, and fine-tuned movement policies evaluated against the replay bench. |
 
+## Jump in when Athena gets stuck
+
+If Athena stalls or needs help, the player can take over immediately and demonstrate the next move. Athena will release its held inputs, record what led up to the takeover and what the player did, and use that correction as a candidate lesson. Once control returns to Athena, a replay or a fresh attempt can check whether the lesson helps in the same situation.
+
+## Local data storage
+
+On Windows, the planned data location is `F:\Athena` when the F drive is available. The data folder will be configurable so Athena can use a different location on another machine. Recordings, replay clips, training data, and learned playbooks will live there outside the source checkout. If the configured drive is missing, Athena should prompt for another location before recording.
+
 ## First development milestones
 
 1. Bring up the Unity practice range and run the starter tests. Benchmark the Windows PC with capture and detector load.
