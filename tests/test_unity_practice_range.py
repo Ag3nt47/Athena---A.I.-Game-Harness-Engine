@@ -148,6 +148,7 @@ class UnityPracticeRangeTests(unittest.TestCase):
         manifest = (ROOT / "practice-range" / "Packages" / "manifest.json").read_text()
         self.assertIn("6000.3.19f1", project_version)
         self.assertIn("activeInputHandler: 1", project_settings)
+        self.assertIn("runInBackground: 1", project_settings)
         self.assertIn('"com.unity.inputsystem"', manifest)
         self.assertIn('"com.unity.ugui"', manifest)
 

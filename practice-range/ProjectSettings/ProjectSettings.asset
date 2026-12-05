@@ -9,6 +9,6 @@ PlayerSettings:
   productName: Athena Practice Range
   defaultScreenWidth: 1920
   defaultScreenHeight: 1080
-  runInBackground: 0
+  runInBackground: 1
   activeInputHandler: 1
   useFlipModelSwapchain: 1
