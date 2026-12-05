@@ -1,8 +1,15 @@
 # Athena A.I. Harness Engine
 
-**Coming soon · Project preview**
+**Foundation 0.1.0 · safe pure logic, no gameplay runtime yet**
 
 *A standalone AI gameplay harness that learns from your demonstrations.*
+
+Athena now contains the first tested, dependency-free Python foundation for game-state holds, verified controls, bounded conditional orders, evidence-gated lessons, practice grading and truth frames, tactical estimates, human takeover, and offline video timeline selection. It also includes a read-only preflight CLI. It does **not** capture a game, inject input, ship a Unity range, or claim a playable app yet. See [the implementation ledger](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
+
+```bash
+python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 -m athena.cli preflight --json
+```
 
 Athena is designed to turn a player's demonstrations, corrections, and commentary into a playbook an AI agent can use and improve. The first planned commercial-game target is the offline **Halo: Combat Evolved Anniversary** campaign in **Halo: The Master Chief Collection** on Steam, after validation in Athena’s own practice range.
 
