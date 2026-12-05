@@ -4,7 +4,7 @@
 
 *A standalone AI gameplay harness that learns from your demonstrations.*
 
-Athena now contains the first tested, dependency-free Python foundation for game-state holds, verified controls, bounded conditional orders, evidence-gated lessons, practice grading and truth frames, tactical estimates, human takeover, and offline video timeline selection. It also includes a read-only preflight CLI and the reconstructed Unity 6 practice-range source. The Unity source is not yet runtime-accepted: it still needs an editor import, compilation, human completion of all ten drills, and inspection of built-player evidence. Athena does **not** capture or control a commercial game or claim a playable packaged app yet. See [the implementation ledger](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
+Athena now contains the first tested, dependency-free Python foundation for game-state holds, verified controls, bounded conditional orders, evidence-gated lessons, practice grading and truth frames, tactical estimates, human takeover, and offline video timeline selection. It also includes a read-only preflight CLI, a private practice-range evidence audit and game pack, and the reconstructed Unity 6 practice-range source. The Unity source is not yet runtime-accepted: it still needs an editor import, compilation, human completion of all ten drills, and a successful audit of built-player evidence. Athena does **not** capture or control a commercial game or claim a playable packaged app yet. See [the implementation ledger](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
 
 ```bash
 python3 -m unittest discover -s tests -v

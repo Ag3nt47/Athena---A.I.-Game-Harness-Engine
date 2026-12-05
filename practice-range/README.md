@@ -36,6 +36,18 @@ The grader-only recorder writes:
 
 The same truth lines are sent only to IPv4 loopback by default. Nothing in `RangePlayer` or `RangeWeapon` exposes truth to the playing agent. The player-visible channel remains the rendered picture and sound.
 
+After a built-player run finishes, audit its timestamped run directory from the
+repository root:
+
+```text
+python -m athena.practice.audit_cli F:\Athena\practice-run\<run-id> --pack packs/practice-range --role grader --require-all-drills --json
+```
+
+Set `PYTHONPATH=src` when Athena is not installed. The audit checks the measured
+30 Hz cadence, result arithmetic, the runtime HUD layout, and a one-to-one
+mapping between truth labels and PNG files. The same API also permits the
+trainer role and rejects the agent role before reading the run.
+
 ## Acceptance status
 
-Repository tests verify the package inventory, drill order, seeded construction, input gating, shape semantics, state screens, evidence schema, loopback-only transport, and truth isolation. Those tests do not substitute for Unity. The package remains runtime-unaccepted until Unity imports and compiles it, a human completes all ten drills, and the four evidence outputs are inspected from a built player.
+Repository tests verify the package inventory, drill order, seeded construction, input gating, shape semantics, state screens, evidence schema, loopback-only transport, truth isolation, pack/runtime HUD agreement, results, cadence, and labelled-frame integrity. Those tests do not substitute for Unity. The package remains runtime-unaccepted until Unity imports and compiles it, a human completes all ten drills, and a built player's four evidence outputs pass the Python audit.

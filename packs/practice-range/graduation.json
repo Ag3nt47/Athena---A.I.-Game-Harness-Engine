@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "minimum_samples": 300,
+  "required_agreement": 0.97,
+  "readings": {
+    "game_state": {"comparison": "exact"},
+    "player_position": {"comparison": "configured_numeric_tolerance"},
+    "facing_deg": {"comparison": "configured_numeric_tolerance"},
+    "shields": {"comparison": "configured_numeric_tolerance"},
+    "ammo": {"comparison": "exact"},
+    "screen_box": {"comparison": "intersection_over_union"}
+  },
+  "note": "Numeric and IoU tolerances must be calibrated and approved before a real-game graduation claim."
+}

@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "coordinate_space": "normalized_top_left",
+  "regions": {
+    "objective": [0.02, 0.03, 0.34, 0.09],
+    "shields": [0.36, 0.03, 0.28, 0.03],
+    "health": [0.42, 0.07, 0.16, 0.02],
+    "ammo": [0.82, 0.03, 0.16, 0.10],
+    "reticle": [0.47, 0.45, 0.06, 0.10],
+    "tracker": [0.02, 0.81, 0.16, 0.15],
+    "prompt": [0.30, 0.90, 0.40, 0.06],
+    "objective_marker": [0.45, 0.33, 0.10, 0.07]
+  }
+}

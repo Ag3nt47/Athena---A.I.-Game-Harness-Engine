@@ -11,7 +11,8 @@ This ledger maps the Game Harness build plan to code that is actually present. I
 | Conditional orders | `src/athena/interface/orders.py` | Strict schema, six-second maximum lifetime, pack vocabulary checks, and veto-first resolution. |
 | Fast/slow lessons | `src/athena/memory/lessons.py` | Promotion uses the plan's minimum successes and success-rate thresholds; genre transfer needs two proven games. |
 | Practice grading | `src/athena/practice/grading.py` | Supports numeric tolerances, detection overlap, and the proposed 97% of 300 graduation rule. |
-| Practice truth feed | `src/athena/practice/truth_listener.py` | Bounded JSON lines and object counts; no real-game data source. |
+| Practice truth feed | `src/athena/practice/truth_listener.py` | Bounded JSON lines, geometry, and object counts plus a role-gated loopback-only UDP receiver; no real-game data source. |
+| Practice evidence pipeline | `packs/practice-range`, `src/athena/practice/evidence.py` | Validates the 30 Hz run cadence, result arithmetic, exact runtime HUD layout, and one-to-one labelled PNG frames. The agent role is denied before evidence is read; the pack limits its observation policy to screen and sound. |
 | Tactical calculations | `src/athena/hud/tactical/solution.py` | Range, lead, shots, time-to-kill, and threat estimates include source and confidence. |
 | Takeover teaching | `src/athena/training/takeover.py` | Human activity wins immediately; lead-up actions are retained as correction context. |
 | Video import planning | `src/athena/training/video_import.py` | Bounded encounter grouping and frame-budget selection; it does not decode or upload video. |
@@ -23,13 +24,13 @@ This ledger maps the Game Harness build plan to code that is actually present. I
 - The Unity practice-range scripts described by the plan were not included with the attached PDF. A source reconstruction now exists, but it has not yet been imported or compiled by Unity and is not runtime-accepted.
 - Screen/audio capture, virtual controller output, focus-loss and global-stop enforcement require the Windows runtime.
 - No Halo, MCC, Steam, or game-memory integration exists. The harness must remain screen-and-sound only and single-player only.
-- No detector weights, game packs, HUD renderer, Blackboard transport, MCP server, trainer, installer, or standalone GUI exists yet.
+- The practice-range pack exists, but no Halo pack, detector weights, HUD renderer, Blackboard transport, MCP server, trainer application, installer, or standalone GUI exists yet.
 - No application release exists. Version 0.1.0 is a Python foundation package, not a claim that gameplay milestones passed.
 
 ## Next acceptance sequence
 
 1. Import and compile the reconstructed 13-script Unity project, then make all ten drills playable by a human.
-2. Inspect the answer-key stream, results, layout, and labelled-frame outputs from a built player and connect them to the tested grading code.
+2. Pass the answer-key stream, results, layout, and labelled-frame outputs from a built player through the evidence audit, including an all-ten-drills result check.
 3. Run the 15-minute Windows hardware test before selecting detector or capture dependencies.
 4. Implement capture, input, focus-loss, physical-controller takeover, and global stop as a separately audited Windows service.
 5. Package a standalone app only after the practice-range and safety acceptance tests pass.

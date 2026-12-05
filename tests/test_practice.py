@@ -60,6 +60,24 @@ class PracticeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_truth_line(json.dumps(raw))
 
+    def test_truth_line_rejects_impossible_geometry(self):
+        raw = truth()
+        raw["objects"][0]["screen_box"] = [10, 20, -1, 40]
+        with self.assertRaises(ValueError):
+            parse_truth_line(json.dumps(raw))
+
+        raw = truth()
+        raw["objects"][0]["distance_m"] = -1
+        with self.assertRaises(ValueError):
+            parse_truth_line(json.dumps(raw))
+
+    def test_truth_line_rejects_boolean_numbers(self):
+        raw = truth()
+        raw["ammo"] = True
+        with self.assertRaises(ValueError):
+            parse_truth_line(json.dumps(raw))
+
+
 
 if __name__ == "__main__":
     unittest.main()
