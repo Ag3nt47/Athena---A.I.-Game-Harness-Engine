@@ -16,10 +16,11 @@ This ledger maps the Game Harness build plan to code that is actually present. I
 | Takeover teaching | `src/athena/training/takeover.py` | Human activity wins immediately; lead-up actions are retained as correction context. |
 | Video import planning | `src/athena/training/video_import.py` | Bounded encounter grouping and frame-budget selection; it does not decode or upload video. |
 | Safe preflight CLI | `src/athena/preflight.py`, `src/athena/cli.py` | Read-only checks; input and runtime modes stay off and unimplemented. |
+| Unity practice-range source | `practice-range/Assets/PracticeRange/Scripts` | Thirteen reconstructed scripts and repository contract tests cover all ten drills, seeded construction, staged states, primitive-shape semantics, HUD, truth/results/layout/frame outputs, loopback-only truth, and player/grader isolation. Unity import, compilation, human play, and built-player output inspection remain pending. |
 
 ## Not yet implemented or accepted
 
-- The Unity practice-range scripts described by the plan were not included with the attached PDF and do not exist in the repository.
+- The Unity practice-range scripts described by the plan were not included with the attached PDF. A source reconstruction now exists, but it has not yet been imported or compiled by Unity and is not runtime-accepted.
 - Screen/audio capture, virtual controller output, focus-loss and global-stop enforcement require the Windows runtime.
 - No Halo, MCC, Steam, or game-memory integration exists. The harness must remain screen-and-sound only and single-player only.
 - No detector weights, game packs, HUD renderer, Blackboard transport, MCP server, trainer, installer, or standalone GUI exists yet.
@@ -27,8 +28,8 @@ This ledger maps the Game Harness build plan to code that is actually present. I
 
 ## Next acceptance sequence
 
-1. Recreate or recover the 13 Unity practice-range scripts, open them in the installed Unity version, and make all ten drills playable.
-2. Produce the answer-key stream, results, layout, and labelled-frame outputs used by the tested grading code.
+1. Import and compile the reconstructed 13-script Unity project, then make all ten drills playable by a human.
+2. Inspect the answer-key stream, results, layout, and labelled-frame outputs from a built player and connect them to the tested grading code.
 3. Run the 15-minute Windows hardware test before selecting detector or capture dependencies.
 4. Implement capture, input, focus-loss, physical-controller takeover, and global stop as a separately audited Windows service.
 5. Package a standalone app only after the practice-range and safety acceptance tests pass.

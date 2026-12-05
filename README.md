@@ -4,7 +4,7 @@
 
 *A standalone AI gameplay harness that learns from your demonstrations.*
 
-Athena now contains the first tested, dependency-free Python foundation for game-state holds, verified controls, bounded conditional orders, evidence-gated lessons, practice grading and truth frames, tactical estimates, human takeover, and offline video timeline selection. It also includes a read-only preflight CLI. It does **not** capture a game, inject input, ship a Unity range, or claim a playable app yet. See [the implementation ledger](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
+Athena now contains the first tested, dependency-free Python foundation for game-state holds, verified controls, bounded conditional orders, evidence-gated lessons, practice grading and truth frames, tactical estimates, human takeover, and offline video timeline selection. It also includes a read-only preflight CLI and the reconstructed Unity 6 practice-range source. The Unity source is not yet runtime-accepted: it still needs an editor import, compilation, human completion of all ten drills, and inspection of built-player evidence. Athena does **not** capture or control a commercial game or claim a playable packaged app yet. See [the implementation ledger](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
 
 ```bash
 python3 -m unittest discover -s tests -v
@@ -72,7 +72,7 @@ On Windows, the planned data location is `F:\Athena` when the F drive is availab
 
 ## First development milestones
 
-1. Bring up the Unity practice range and run the starter tests. Benchmark the Windows PC with capture and detector load.
+1. Import and runtime-accept the reconstructed Unity practice range, then benchmark the Windows PC with capture and detector load.
 2. Verify focus-loss, stop-hotkey, and physical-controller takeover behavior, including clearing held inputs and rejecting stale commands.
 3. Record and replay a short campaign segment, then validate assisted observations and demonstrated route following.
 4. Add paired Mac planning, review, and local-model play before evaluating screen-only campaign runs.
