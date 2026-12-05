@@ -144,10 +144,29 @@ class UnityPracticeRangeTests(unittest.TestCase):
 
     def test_project_pins_unity_six_and_input_system(self):
         project_version = (ROOT / "practice-range" / "ProjectSettings" / "ProjectVersion.txt").read_text()
+        project_settings = (ROOT / "practice-range" / "ProjectSettings" / "ProjectSettings.asset").read_text()
         manifest = (ROOT / "practice-range" / "Packages" / "manifest.json").read_text()
-        self.assertIn("6000.0", project_version)
+        self.assertIn("6000.3.19f1", project_version)
+        self.assertIn("activeInputHandler: 1", project_settings)
         self.assertIn('"com.unity.inputsystem"', manifest)
         self.assertIn('"com.unity.ugui"', manifest)
+
+    def test_bootstrap_scene_is_enabled_and_batch_build_is_explicit(self):
+        project = ROOT / "practice-range"
+        scene_path = project / "Assets" / "PracticeRange" / "Scenes" / "Bootstrap.unity"
+        scene_meta = scene_path.with_suffix(".unity.meta")
+        build_settings = (project / "ProjectSettings" / "EditorBuildSettings.asset").read_text()
+        build_script = (project / "Assets" / "Editor" / "BuildRange.cs").read_text()
+
+        self.assertTrue(scene_path.is_file())
+        self.assertIn("guid: 54f27410b59b44bc93d9ae731ad36641", scene_meta.read_text())
+        self.assertIn("enabled: 1", build_settings)
+        self.assertIn("Assets/PracticeRange/Scenes/Bootstrap.unity", build_settings)
+        self.assertIn("54f27410b59b44bc93d9ae731ad36641", build_settings)
+        self.assertIn("public static void Build()", build_script)
+        self.assertIn('ReadRequiredOption("-buildOutput")', build_script)
+        self.assertIn("BuildTarget.StandaloneWindows64", build_script)
+        self.assertIn("report.summary.result != BuildResult.Succeeded", build_script)
 
 
 if __name__ == "__main__":

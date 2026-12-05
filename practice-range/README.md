@@ -4,8 +4,8 @@ This Unity 6 project reconstructs the practice range specified by the Game Harne
 
 ## Open and run
 
-1. Open `practice-range/` as a Unity 6 3D project. Unity resolves the Input System and Unity UI packages from `Packages/manifest.json`.
-2. Open a new empty scene and press Play. `PracticeRangeApp` installs itself automatically.
+1. Open `practice-range/` with Unity 6000.3.19f1. Unity resolves the Input System and Unity UI packages from `Packages/manifest.json`.
+2. Open `Assets/PracticeRange/Scenes/Bootstrap.unity` and press Play. `PracticeRangeApp` installs itself automatically.
 3. Press F1 through F10 for `look`, `move`, `static_targets`, `moving_targets`, `friend_or_foe`, `pickups`, `use_switch`, `survive`, `heavy`, and `mission`.
 4. Press the same function key or Backspace to restart a drill from the same seed.
 
@@ -16,6 +16,14 @@ For a built player, use:
 ```text
 PracticeRange.exe -drill mission -auto -seed 1337 -frames 5 -randomize -output F:\Athena\practice-run
 ```
+
+Build the Windows player non-interactively with:
+
+```text
+Unity.exe -batchmode -quit -nographics -projectPath <practice-range> -executeMethod Athena.PracticeRange.Editor.BuildRange.Build -buildOutput <absolute-path>\PracticeRange.exe -logFile <build.log>
+```
+
+The build fails if `-buildOutput` is absent, is not an `.exe` path, the bootstrap scene is missing, or Unity reports an unsuccessful player build.
 
 - `-drill <name>` selects one of the ten named drills.
 - `-auto` starts the selected drill without a function key.
