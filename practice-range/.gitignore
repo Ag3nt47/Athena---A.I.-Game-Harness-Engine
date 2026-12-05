@@ -1,0 +1,9 @@
+/Library/
+/Logs/
+/MemoryCaptures/
+/Obj/
+/Temp/
+/UserSettings/
+*.csproj
+*.sln
+*.user
