@@ -1,0 +1,6 @@
+{
+  "format_version": 1,
+  "target_kinds": ["light", "fast", "heavy", "ally", "look_marker"],
+  "pickup_kinds": ["rifle", "launcher", "ammo"],
+  "world_kinds": ["switch", "waypoint"]
+}

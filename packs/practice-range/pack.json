@@ -1,0 +1,49 @@
+{
+  "format_version": 1,
+  "id": "practice-range",
+  "display_name": "Athena Practice Range",
+  "genre_kit": "shooter",
+  "drills": [
+    "look",
+    "move",
+    "static_targets",
+    "moving_targets",
+    "friend_or_foe",
+    "pickups",
+    "use_switch",
+    "survive",
+    "heavy",
+    "mission"
+  ],
+  "truth": {
+    "file": "truth.jsonl",
+    "udp_host": "127.0.0.1",
+    "frequency_hz": 30
+  },
+  "outputs": {
+    "results": "results.jsonl",
+    "hud_layout": "hud_layout.json",
+    "frames": "frames"
+  },
+  "observation_policy": {
+    "agent": ["screen", "sound"],
+    "grader": [
+      "screen",
+      "sound",
+      "truth_file",
+      "truth_udp",
+      "results",
+      "hud_layout",
+      "labelled_frames"
+    ],
+    "trainer": [
+      "screen",
+      "sound",
+      "truth_file",
+      "truth_udp",
+      "results",
+      "hud_layout",
+      "labelled_frames"
+    ]
+  }
+}
