@@ -172,6 +172,42 @@ class RuntimeSafetyTests(unittest.TestCase):
             harness.runtime.submit(harness.command())
         self.assertEqual(harness.runtime.snapshot.reason, HaltReason.OUTPUT_FAILURE)
 
+    def test_clock_exception_releases_input_without_killing_watchdog(self):
+        broken = [False]
+
+        def clock():
+            if broken[0]:
+                raise OSError("clock unavailable")
+            return time.monotonic()
+
+        output = FakeOutput()
+        runtime = SafetyRuntime(
+            output,
+            focus_probe=lambda: True,
+            stop_probe=lambda: False,
+            human_probe=lambda: False,
+            game_state_probe=lambda: GameState(GamePhase.PLAY, 0.99, 0.0),
+            clock=clock,
+            watchdog_seconds=1.0,
+        )
+        runtime.arm()
+        now = clock()
+        runtime.submit(InputCommand(1, now, now + 0.5, frozenset({0x41})))
+        watchdog = SafetyWatchdog(runtime, poll_seconds=0.005)
+        watchdog.start()
+        broken[0] = True
+
+        deadline = time.monotonic() + 0.5
+        while runtime.snapshot.reason is not HaltReason.SENSOR_FAILURE:
+            if time.monotonic() >= deadline:
+                self.fail("watchdog did not fail closed after a clock exception")
+            time.sleep(0.005)
+
+        self.assertTrue(watchdog.running)
+        self.assertEqual(output.held, frozenset())
+        broken[0] = False
+        self.assertEqual(watchdog.stop().mode, RuntimeMode.CLOSED)
+
     def test_arm_refuses_unverified_release(self):
         harness = Harness()
         harness.output.fail_release = True

@@ -228,7 +228,7 @@ class WindowsGdiCapture:
                 raise CaptureError("BitBlt failed")
             return ctypes.string_at(bits, region.width * region.height * 4)
         finally:
-            if previous and memory_dc:
+            if previous and previous != self._HGDI_ERROR and memory_dc:
                 self._gdi32.SelectObject(memory_dc, previous)
             if bitmap:
                 self._gdi32.DeleteObject(bitmap)

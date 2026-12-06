@@ -198,6 +198,19 @@ class SafetyRuntime:
                 self._release(reason)
             return self._snapshot()
 
+    def fail_closed(
+        self,
+        reason: HaltReason = HaltReason.SENSOR_FAILURE,
+    ) -> RuntimeSnapshot:
+        """Release input after an unexpected runtime or watchdog failure."""
+
+        if not isinstance(reason, HaltReason):
+            raise TypeError("fail-closed reason must be a HaltReason")
+        with self._lock:
+            if self._mode is not RuntimeMode.CLOSED:
+                self._release(reason)
+            return self._snapshot()
+
     def shutdown(self) -> RuntimeSnapshot:
         with self._lock:
             self._release(HaltReason.SHUTDOWN)
@@ -246,7 +259,10 @@ class SafetyRuntime:
             return False
 
     def _now(self) -> float:
-        value = float(self._clock())
+        try:
+            value = float(self._clock())
+        except Exception as exc:
+            raise SafetyRuntimeError("runtime clock failed") from exc
         if not isfinite(value):
             raise SafetyRuntimeError("runtime clock must remain finite")
         return value
@@ -304,4 +320,8 @@ class SafetyWatchdog:
 
     def _run(self) -> None:
         while not self._stop.wait(self.poll_seconds):
-            self.runtime.poll()
+            try:
+                self.runtime.poll()
+            except Exception:
+                # A watchdog must never die while input may still be held.
+                self.runtime.fail_closed(HaltReason.SENSOR_FAILURE)
