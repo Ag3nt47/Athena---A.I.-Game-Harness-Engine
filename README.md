@@ -1,10 +1,10 @@
 # Athena A.I. Harness Engine
 
-**Foundation 0.1.0 · safe pure logic, no gameplay runtime yet**
+**Foundation 0.1.0 · safety runtime building blocks, no accepted gameplay runtime yet**
 
 *A standalone AI gameplay harness that learns from your demonstrations.*
 
-Athena now contains the first tested, dependency-free Python foundation for game-state holds, verified controls, bounded conditional orders, evidence-gated lessons, practice grading and truth frames, tactical estimates, human takeover, and offline video timeline selection. It also includes a read-only preflight CLI. It does **not** capture a game, inject input, ship a Unity range, or claim a playable app yet. See [the implementation ledger](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
+Athena now contains the first tested, dependency-free Python foundation for game-state holds, verified controls, bounded conditional orders, evidence-gated lessons, practice grading and truth frames, tactical estimates, human takeover, and offline video timeline selection. It also contains fail-closed Windows GDI capture, keyboard-output, focus, stop, physical-controller, and watchdog building blocks plus a read-only preflight CLI. These components have **not** passed Windows hardware acceptance; Athena does not ship a Unity range or claim a playable app yet. See [the implementation ledger](docs/IMPLEMENTATION_STATUS.md) for the exact boundary.
 
 ```bash
 python3 -m unittest discover -s tests -v
