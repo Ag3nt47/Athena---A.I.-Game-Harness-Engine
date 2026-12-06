@@ -26,7 +26,13 @@ def run_preflight(data_root: Path, *, minimum_free_gib: int = 50) -> tuple[Check
         checks.append(Check("free_disk", free >= minimum_free_gib * 1024**3, f"{free / 1024**3:.1f} GiB free"))
     else:
         checks.append(Check("free_disk", False, "data root parent does not exist"))
-    checks.append(Check("input_opt_in", False, "off by default; enable only in the future Windows runtime"))
+    checks.append(
+        Check(
+            "input_opt_in",
+            False,
+            "off by default; requires explicit arming after Windows hardware acceptance",
+        )
+    )
     checks.append(Check("runtime_mode", False, "practice-range runtime not installed"))
     return tuple(checks)
 
