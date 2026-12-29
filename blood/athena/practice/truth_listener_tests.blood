@@ -1,0 +1,53 @@
+namespace athena.practice
+
+priv fn truth(game_state: str, screenshot: str) -> str {
+    let line = r#"{"timestamp": 1.5, "game_state": ""#
+    line.push(game_state)
+    line.push(r#"", "player_position": [1, 2, 3], "facing_deg": 90, "shields": 75, "ammo": 24, "objects": [{"id": "enemy-1", "kind": "heavy", "distance_m": 12, "screen_box": [10, 20, 30, 40]}], "screenshot": ""#)
+    line.push(screenshot)
+    line.push(r#""}"#)
+    line
+}
+
+test "truth line parses" {
+    let frame = parse_truth_line(truth("play", "frame-0001.png"))?
+    assert frame.game_state == .Play
+    assert frame.objects[0].kind == "heavy"
+}
+
+test "truth line rejects bad state" {
+    let outcome = try parse_truth_line(truth("multiplayer", "frame-0001.png"))
+    assert outcome.is_err()
+}
+
+test "truth line has size limit" {
+    let padding: Vec<u8> = Vec.filled(MAX_TRUTH_LINE_BYTES + 1, ' ')
+    let outcome = try parse_truth_bytes(padding)
+    assert outcome.is_err()
+}
+
+test "truth line rejects screenshot path" {
+    let outcome = try parse_truth_line(truth("play", "../private/frame.png"))
+    assert outcome.is_err()
+}
+
+// Beyond the Python suite.
+test "truth line keeps every field" {
+    let frame = parse_truth_line(truth("play", "frame-0001.png"))?
+    assert frame.timestamp == 1.5
+    assert frame.player_position == (1.0, 2.0, 3.0)
+    assert frame.ammo == 24
+    assert frame.objects[0].screen_box == (10.0, 20.0, 30.0, 40.0)
+    assert frame.screenshot == .Some("frame-0001.png")
+}
+
+test "truth line rejects a fractional ammo count" {
+    let line = r#"{"timestamp": 1, "game_state": "play", "player_position": [1, 2, 3], "facing_deg": 0, "shields": 1, "ammo": 2.5}"#
+    let outcome = try parse_truth_line(line)
+    assert outcome.is_err()
+}
+
+test "truth line rejects text that is not JSON" {
+    let outcome = try parse_truth_line("not json")
+    assert outcome.is_err()
+}

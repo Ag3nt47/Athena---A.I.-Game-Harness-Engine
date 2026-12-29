@@ -1,0 +1,56 @@
+namespace athena.core
+
+test "detects xbox prompt" {
+    assert detect_device_from_prompt("Hold Button X to pick up") == .Xbox
+}
+
+test "detects playstation prompt" {
+    assert detect_device_from_prompt("Press Cross") == .Playstation
+}
+
+test "detects keyboard prompt" {
+    assert detect_device_from_prompt("Press Enter") == .KeyboardMouse
+}
+
+test "profile is not ready until every binding verified" {
+    let profile = ControlProfile.new(.Xbox, ["fire", "jump"])?
+    profile.bind(Binding { action: "fire", physical_input: "RT", source: .Settings, verified: true })?
+    profile.bind(Binding { action: "jump", physical_input: "A", source: .Prompt })?
+    assert profile.missing() == ["jump"]
+    profile.verify("jump")?
+    assert profile.ready()
+}
+
+test "rejects invalid action name" {
+    let outcome = try ControlProfile.new(.Xbox, ["../../fire"])
+    assert outcome.is_err()
+}
+
+test "average look response" {
+    let value = average_look_response([
+        LookCalibration { input_amount: 0.5, pixels_moved: 100.0, duration_seconds: 1.0 },
+        LookCalibration { input_amount: 1.0, pixels_moved: 300.0, duration_seconds: 1.0 },
+    ])?
+    assert value == 250.0
+}
+
+// Beyond the Python suite.
+test "verify refuses an action that was never bound" {
+    let profile = ControlProfile.new(.Xbox, ["fire"])?
+    let outcome = try {
+        profile.verify("fire")?
+        "bound"
+    } catch {
+        UnboundAction { action } => action,
+        athena.Invalid { .. } => "invalid",
+    }
+    assert outcome == "fire"
+}
+
+test "record lists bindings in sorted order" {
+    let profile = ControlProfile.new(.KeyboardMouse, ["Jump", "fire"])?
+    profile.bind(Binding { action: "jump", physical_input: " Space ", source: .Prompt })?
+    profile.bind(Binding { action: "fire", physical_input: "LMB", source: .Settings, verified: true })?
+    let expected = r#"{"device_family":"keyboard_mouse","required_actions":["fire","jump"],"bindings":{"fire":{"action":"fire","physical_input":"LMB","source":"settings","verified":true},"jump":{"action":"jump","physical_input":"Space","source":"prompt","verified":false}}}"#
+    assert std.json.encode(profile.record()) == expected
+}

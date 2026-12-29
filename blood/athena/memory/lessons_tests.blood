@@ -1,0 +1,69 @@
+namespace athena.memory
+
+priv fn lesson(human_directed: bool) -> Lesson fails { std.json.Bad } {
+    Lesson {
+        id: "halo-ce-0007",
+        text: "Break line of sight when shields are low.",
+        tags: ["low_shield", "under_fire"],
+        kit: "shooter",
+        learned_in: "halo-ce",
+        origin: "demonstration",
+        fast: .Some(std.json.Value.parse(r#"{"when": {"shield_pct": {"lt": 30}}, "then": {"stance": "fall_back"}}"#)?),
+        human_directed,
+    }
+}
+
+test "three of four successes is proven" {
+    let value = lesson(false)?
+    let status = LessonStatus.Candidate
+    for success in [true, true, true, false] {
+        status = value.record("halo-ce", success)
+    }
+    assert status == .Proven
+}
+
+test "one of four successes is failed" {
+    let value = lesson(false)?
+    let status = LessonStatus.Candidate
+    for success in [true, false, false, false] {
+        status = value.record("halo-ce", success)
+    }
+    assert status == .Failed
+}
+
+test "one success is still candidate" {
+    let value = lesson(false)?
+    assert value.record("halo-ce", true) == .Candidate
+}
+
+test "human direction is trusted in source game" {
+    assert lesson(true)?.status_in("halo-ce") == .Proven
+}
+
+test "two proven games make genre lesson" {
+    let value = lesson(false)?
+    for game in ["halo-ce", "other-shooter"] {
+        for _ in 0..3u64 {
+            let _ = value.record(game, true)
+        }
+    }
+    assert value.genre_proven()
+}
+
+test "fast rule requires evidence" {
+    let value = lesson(false)?
+    let outcome = try value.compile_fast("halo-ce")
+    assert outcome.is_err()
+}
+
+// Beyond the Python suite.
+test "a proven lesson transfers within its kit and compiles" {
+    let value = lesson(false)?
+    for _ in 0..3u64 {
+        let _ = value.record("halo-ce", true)
+    }
+    assert value.transferable_to("other-shooter", "shooter")
+    assert !value.transferable_to("halo-ce", "shooter")
+    assert !value.transferable_to("other-shooter", "racing")
+    assert value.compile_fast("halo-ce")?.encode() == r#"{"when":{"shield_pct":{"lt":30}},"then":{"stance":"fall_back"}}"#
+}

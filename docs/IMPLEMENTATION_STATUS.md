@@ -17,6 +17,20 @@ This ledger maps the Game Harness build plan to code that is actually present. I
 | Video import planning | `src/athena/training/video_import.py` | Bounded encounter grouping and frame-budget selection; it does not decode or upload video. |
 | Safe preflight CLI | `src/athena/preflight.py`, `src/athena/cli.py` | Read-only checks; input and runtime modes stay off and unimplemented. |
 
+## Blood port of 0.1.0
+
+Every row above also exists in Blood under [`blood/`](../blood/README.md): the nine pure-logic modules in the `athena` package and the preflight command in `athena.cli`. The Python package remains the reference.
+
+| Evidence | Result |
+| --- | --- |
+| Ported tests | All 48 Python tests pass in Blood, with 30 added; 78 in total. |
+| Differential run (`blood/compare/compare.py`) | 48,000 random inputs through both versions: identical results, apart from 70 range and lead-angle values that differ by at most two units in the last place. |
+| Preflight output | Identical text, JSON and exit codes across ten argument sets. |
+| Platforms | Linux x86-64 only. Windows and macOS are not built or tested. |
+| Compiler | Blood 0.0.26, pre-alpha, pinned in `blood/workspace.blood`. |
+
+The port makes no runtime claim that the Python foundation does not make.
+
 ## Not yet implemented or accepted
 
 - The Unity practice-range scripts described by the plan were not included with the attached PDF and do not exist in the repository.

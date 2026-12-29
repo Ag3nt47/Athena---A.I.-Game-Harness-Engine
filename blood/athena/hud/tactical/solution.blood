@@ -1,0 +1,120 @@
+// Deterministic tactical calculations shared by the agent and HUD.
+namespace athena.hud.tactical
+
+/// A calculated value, how far to trust it, and where it came from.
+/// Build one with `Estimate.new`, which rejects a non-finite value, a
+/// confidence outside [0, 1] and an empty source.
+pub struct Estimate {
+    priv value: f64
+    priv confidence: f64
+    priv source: str
+}
+
+pub fn Estimate.new(value: f64, confidence: f64, source: str) -> Estimate fails { athena.Invalid } {
+    if !std.f64.is_finite(value) || !(confidence >= 0.0 && confidence <= 1.0) || source.is_empty() {
+        fail athena.invalid("estimate requires a finite value, confidence in [0, 1], and source")
+    }
+    Estimate { value, confidence, source: source.clone() }
+}
+
+pub fn Estimate.value(estimate: Estimate) -> f64 { estimate.value }
+
+pub fn Estimate.confidence(estimate: Estimate) -> f64 { estimate.confidence }
+
+pub fn Estimate.source(estimate: Estimate) -> str { estimate.source.clone() }
+
+@derive(Copy)
+pub struct RangeQuery {
+    pub box_height_px: f64
+    pub screen_height_px: f64
+    pub vertical_fov_deg: f64
+    pub real_height_m: f64
+}
+
+pub fn range_from_height(query: RangeQuery) -> Estimate fails { athena.Invalid } {
+    positive(query.box_height_px)?
+    positive(query.screen_height_px)?
+    positive(query.vertical_fov_deg)?
+    positive(query.real_height_m)?
+    let angular_height = query.vertical_fov_deg * query.box_height_px / query.screen_height_px
+    if angular_height >= 179.0 {
+        fail athena.invalid("apparent height is outside the supported projection")
+    }
+    let distance = query.real_height_m / (2.0 * std.f64.tan(radians(angular_height) / 2.0))
+    let confidence = std.f64.max(0.1, std.f64.min(1.0, query.box_height_px / 120.0))
+    Estimate.new(distance, confidence, "apparent_height")?
+}
+
+@derive(Copy)
+pub struct LeadQuery {
+    pub range_m: f64
+    pub projectile_speed_m_s: f64
+    pub target_lateral_speed_m_s: f64
+}
+
+pub fn lead_degrees(query: LeadQuery) -> Estimate fails { athena.Invalid } {
+    positive(query.range_m)?
+    positive(query.projectile_speed_m_s)?
+    if !std.f64.is_finite(query.target_lateral_speed_m_s) {
+        fail athena.invalid("target speed must be finite")
+    }
+    let flight_time = query.range_m / query.projectile_speed_m_s
+    let offset = query.target_lateral_speed_m_s * flight_time
+    Estimate.new(degrees(std.f64.atan2(offset, query.range_m)), 0.75, "tracked_motion_and_pack_speed")?
+}
+
+@derive(Copy)
+pub struct ShotsQuery {
+    pub target_effective_health: f64
+    pub damage_per_shot: f64
+}
+
+pub fn shots_to_kill(query: ShotsQuery) -> u64 fails { athena.Invalid } {
+    positive(query.target_effective_health)?
+    positive(query.damage_per_shot)?
+    std.f64.ceil(query.target_effective_health / query.damage_per_shot).to_u64()
+}
+
+@derive(Copy)
+pub struct TimeToKillQuery {
+    pub shots: u64
+    pub rounds_per_second: f64
+}
+
+pub fn time_to_kill_seconds(query: TimeToKillQuery) -> Estimate fails { athena.Invalid } {
+    if query.shots == 0 {
+        fail athena.invalid("shots must be a positive integer")
+    }
+    positive(query.rounds_per_second)?
+    Estimate.new((query.shots - 1).to_f64() / query.rounds_per_second, 0.85, "pack_tables")?
+}
+
+@derive(Copy)
+pub struct ThreatQuery {
+    pub type_weight: f64
+    pub range_m: f64
+    pub facing_weight: f64
+    pub firing: bool
+}
+
+pub fn threat_score(query: ThreatQuery) -> Estimate fails { athena.Invalid } {
+    positive(query.type_weight)?
+    positive(query.range_m)?
+    if !std.f64.is_finite(query.facing_weight) || query.facing_weight < 0.0 {
+        fail athena.invalid("facing weight must be finite and non-negative")
+    }
+    let firing_factor = if query.firing { 1.5 } else { 1.0 }
+    let score = query.type_weight * query.facing_weight * firing_factor / std.f64.max(query.range_m, 1.0)
+    Estimate.new(score, 0.70, "detector_and_pack_tables")?
+}
+
+priv fn positive(value: f64) -> () fails { athena.Invalid } {
+    if !std.f64.is_finite(value) || value <= 0.0 {
+        fail athena.invalid("values must be finite and positive")
+    }
+}
+
+// One multiplication each, the same arithmetic as Python's math.radians and math.degrees.
+priv fn radians(angle_deg: f64) -> f64 { angle_deg * (std.f64.PI / 180.0) }
+
+priv fn degrees(angle_rad: f64) -> f64 { angle_rad * (180.0 / std.f64.PI) }

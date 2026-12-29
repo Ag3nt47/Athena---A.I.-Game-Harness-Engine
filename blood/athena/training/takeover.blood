@@ -1,0 +1,140 @@
+// Human-first takeover state machine with correction context.
+namespace athena.training
+
+/// The most recent agent actions kept as lead-up context.
+pub const HISTORY_LIMIT: u64 = 600
+
+@derive(Copy, Eq, Show)
+pub enum Driver { Agent, Human, Released }
+
+pub fn Driver.name(driver: Driver) -> str {
+    match driver {
+        .Agent => "agent",
+        .Human => "human",
+        .Released => "released",
+    }
+}
+
+/// One agent action and when it happened. `A` is whatever the runtime
+/// records as an action: a word, a struct, or parsed JSON.
+pub struct ActionSample<A> {
+    pub timestamp: f64
+    pub action: A
+}
+
+/// The moment a human took over, with the agent's actions leading up to it.
+pub struct TakeoverEvent<A> {
+    pub started_at: f64
+    pub lead_up: Vec<ActionSample<A>>
+}
+
+/// What the runtime observed this tick.
+@derive(Copy)
+pub struct Inputs {
+    pub human_active: bool
+    pub agent_input_allowed: bool
+}
+
+pub struct TakeoverController<A> {
+    pub quiet_seconds: f64
+    pub lead_up_seconds: f64
+    pub driver: Driver
+    pub events: Vec<TakeoverEvent<A>>
+    priv last_human_input: Option<f64>
+    priv history: std.VecDeque<ActionSample<A>>
+}
+
+pub fn TakeoverController.new<A>(quiet_seconds: f64, lead_up_seconds: f64) -> TakeoverController<A> fails { athena.Invalid } {
+    if quiet_seconds < 0.0 || lead_up_seconds <= 0.0 {
+        fail athena.invalid("takeover timing must be positive")
+    }
+    TakeoverController {
+        quiet_seconds,
+        lead_up_seconds,
+        driver: .Agent,
+        events: [],
+        last_human_input: .None,
+        history: std.VecDeque.new(),
+    }
+}
+
+/// A 0.75 second quiet period and 5 seconds of lead-up.
+pub fn TakeoverController.standard<A>() -> TakeoverController<A> fails { athena.Invalid } {
+    TakeoverController.new(0.75, 5.0)?
+}
+
+pub fn TakeoverController.record_agent_action<A>(mut controller: TakeoverController<A>, now: f64, move action: A) fails { athena.Invalid } {
+    finite_time(now)?
+    if controller.history.len() == HISTORY_LIMIT {
+        let _ = controller.history.pop_front()
+    }
+    controller.history.push_back(ActionSample { timestamp: now, action })
+    controller.trim(now)
+}
+
+pub fn TakeoverController.update<A: std.Clone>(mut controller: TakeoverController<A>, now: f64, inputs: Inputs) -> Driver fails { athena.Invalid } {
+    finite_time(now)?
+    controller.trim(now)
+    if inputs.human_active {
+        controller.last_human_input = .Some(now)
+        if controller.driver != .Human {
+            controller.driver = .Human
+            controller.events.push(TakeoverEvent { started_at: now, lead_up: controller.lead_up() })
+        }
+        return controller.driver
+    }
+    if !inputs.agent_input_allowed {
+        controller.driver = .Released
+        return controller.driver
+    }
+    if controller.driver == .Released {
+        return controller.driver
+    }
+    if controller.driver == .Human {
+        if controller.last_human_input is .Some(last) {
+            if now - last >= controller.quiet_seconds {
+                controller.driver = .Agent
+            }
+        }
+    }
+    controller.driver
+}
+
+/// Explicitly re-arm after a focus-loss, stop, menu, or uncertain state.
+pub fn TakeoverController.arm_agent<A>(mut controller: TakeoverController<A>, inputs: Inputs) -> Driver fails { athena.Invalid } {
+    if inputs.human_active || !inputs.agent_input_allowed {
+        fail athena.invalid("agent cannot be armed while human input is active or input is disallowed")
+    }
+    controller.last_human_input = .None
+    controller.driver = .Agent
+    controller.driver
+}
+
+priv fn TakeoverController.lead_up<A: std.Clone>(controller: TakeoverController<A>) -> Vec<ActionSample<A>> {
+    let remaining = controller.history.clone()
+    let samples: Vec<ActionSample<A>> = []
+    loop {
+        let .Some(sample) = remaining.pop_front() else { break }
+        samples.push(move sample)
+    }
+    samples
+}
+
+priv fn TakeoverController.trim<A>(mut controller: TakeoverController<A>, now: f64) {
+    while oldest_is_stale(controller, now) {
+        let _ = controller.history.pop_front()
+    }
+}
+
+priv fn oldest_is_stale<A>(controller: TakeoverController<A>, now: f64) -> bool {
+    if controller.history.front() is .Some(oldest) {
+        return now - oldest.timestamp > controller.lead_up_seconds
+    }
+    false
+}
+
+priv fn finite_time(now: f64) -> () fails { athena.Invalid } {
+    if !std.f64.is_finite(now) {
+        fail athena.invalid("time must be finite")
+    }
+}

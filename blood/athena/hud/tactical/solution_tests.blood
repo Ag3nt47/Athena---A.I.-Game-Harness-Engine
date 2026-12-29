@@ -1,0 +1,41 @@
+namespace athena.hud.tactical
+
+test "range is positive and sourced" {
+    let result = range_from_height(box_height_px: 92.0, screen_height_px: 720.0, vertical_fov_deg: 60.0, real_height_m: 2.4)?
+    assert result.value() > 0.0
+    assert result.source() == "apparent_height"
+}
+
+test "stationary target needs no lead" {
+    assert lead_degrees(range_m: 20.0, projectile_speed_m_s: 80.0, target_lateral_speed_m_s: 0.0)?.value() == 0.0
+}
+
+test "shots round up" {
+    assert shots_to_kill(target_effective_health: 101.0, damage_per_shot: 25.0)? == 5
+}
+
+test "time between first and last shot" {
+    assert time_to_kill_seconds(shots: 4, rounds_per_second: 3.0)?.value() == 1.0
+}
+
+test "firing target is more threatening" {
+    let quiet = threat_score(type_weight: 10.0, range_m: 20.0, facing_weight: 1.0, firing: false)?
+    let firing = threat_score(type_weight: 10.0, range_m: 20.0, facing_weight: 1.0, firing: true)?
+    assert firing.value() > quiet.value()
+}
+
+test "invalid range rejected" {
+    let outcome = try range_from_height(box_height_px: 0.0, screen_height_px: 720.0, vertical_fov_deg: 60.0, real_height_m: 2.0)
+    assert outcome.is_err()
+}
+
+// Beyond the Python suite: generated inputs, shrunk to a small case on failure.
+test "more health never needs fewer shots" (seed: u64, mut random: std.Tape) {
+    let health = random.pick(5000) + 1
+    let extra = random.pick(500)
+    let damage = random.pick(200) + 1
+    let fewer = shots_to_kill(target_effective_health: health.to_f64(), damage_per_shot: damage.to_f64())?
+    let more = shots_to_kill(target_effective_health: (health + extra).to_f64(), damage_per_shot: damage.to_f64())?
+    assert more >= fewer
+    assert fewer * damage >= health
+}

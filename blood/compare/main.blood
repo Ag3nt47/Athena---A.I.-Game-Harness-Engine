@@ -1,0 +1,98 @@
+// Replays the cases written by compare.py through the Blood port and prints
+// one result line per case. Floating-point results are printed as their
+// 64 raw bits, so the comparison with Python is exact.
+namespace compare
+
+priv fn bits(x: f64) -> u64 { std.f64.to_bits(x) }
+
+priv fn num(text: str) -> f64 fails { std.Malformed } { std.num.parse_f64(text)? }
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow, athena.Invalid } {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text(std.os.args()[0])?
+        let out = std.bytes.Bytes.new()
+        let detector = athena.core.GameStateDetector.standard()
+        for line in text.lines() {
+            if line.is_empty() { continue }
+            let parts = line.split("|")
+            match parts[0] {
+                "D" => detector_step(mut detector, parts, mut out)?,
+                "R" => range_case(parts, mut out)?,
+                "L" => lead_case(parts, mut out)?,
+                "T" => threat_case(parts, mut out)?,
+                "S" => shots_case(parts, mut out)?,
+                "I" => overlap_case(parts, mut out)?,
+                "F" => frames_case(parts, mut out)?,
+                _ => fail std.Malformed { at: 0 },
+            }
+        }
+        std.sys.Stdio.write_out(out.view_of())?
+    }
+}
+
+priv fn detector_step(mut detector: athena.core.GameStateDetector, parts: [str], mut out: std.bytes.Bytes) fails { std.Malformed, athena.Invalid } {
+    let clues: Vec<athena.core.Clue> = []
+    if !parts[2].is_empty() {
+        for item in parts[2].split(",") {
+            let pair = item.split(":")
+            clues.push(athena.core.Clue { phase: pair[0].clone(), score: num(pair[1])? })
+        }
+    }
+    let state = detector.update(num(parts[1])?, clues)?
+    out.push_str("D ${state.phase.name()} ${bits(state.confidence)} ${bits(state.since)}\n")
+}
+
+priv fn range_case(parts: [str], mut out: std.bytes.Bytes) fails { std.Malformed } {
+    let outcome = try athena.hud.tactical.range_from_height(box_height_px: num(parts[1])?, screen_height_px: num(parts[2])?, vertical_fov_deg: num(parts[3])?, real_height_m: num(parts[4])?)
+    match move outcome {
+        .Ok(estimate) => out.push_str("R ${bits(estimate.value())} ${bits(estimate.confidence())}\n"),
+        .Err(_) => out.push_str("R invalid\n"),
+    }
+}
+
+priv fn lead_case(parts: [str], mut out: std.bytes.Bytes) fails { std.Malformed } {
+    let outcome = try athena.hud.tactical.lead_degrees(range_m: num(parts[1])?, projectile_speed_m_s: num(parts[2])?, target_lateral_speed_m_s: num(parts[3])?)
+    match move outcome {
+        .Ok(estimate) => out.push_str("L ${bits(estimate.value())}\n"),
+        .Err(_) => out.push_str("L invalid\n"),
+    }
+}
+
+priv fn threat_case(parts: [str], mut out: std.bytes.Bytes) fails { std.Malformed } {
+    let outcome = try athena.hud.tactical.threat_score(type_weight: num(parts[1])?, range_m: num(parts[2])?, facing_weight: num(parts[3])?, firing: parts[4] == "1")
+    match move outcome {
+        .Ok(estimate) => out.push_str("T ${bits(estimate.value())}\n"),
+        .Err(_) => out.push_str("T invalid\n"),
+    }
+}
+
+priv fn shots_case(parts: [str], mut out: std.bytes.Bytes) fails { std.Malformed } {
+    let outcome = try athena.hud.tactical.shots_to_kill(target_effective_health: num(parts[1])?, damage_per_shot: num(parts[2])?)
+    match move outcome {
+        .Ok(shots) => out.push_str("S $shots\n"),
+        .Err(_) => out.push_str("S invalid\n"),
+    }
+}
+
+priv fn overlap_case(parts: [str], mut out: std.bytes.Bytes) fails { std.Malformed, athena.Invalid } {
+    let left = athena.practice.ScreenBox.new(num(parts[1])?, num(parts[2])?, num(parts[3])?, num(parts[4])?)?
+    let right = athena.practice.ScreenBox.new(num(parts[5])?, num(parts[6])?, num(parts[7])?, num(parts[8])?)?
+    out.push_str("I ${bits(athena.practice.intersection_over_union(left, right))}\n")
+}
+
+priv fn frames_case(parts: [str], mut out: std.bytes.Bytes) fails { std.Malformed, std.Overflow, athena.Invalid } {
+    let budget = std.num.parse_u64(parts[1])?
+    let events: Vec<athena.training.TimelineEvent> = []
+    for item in parts[2].split(",") {
+        events.push(athena.training.TimelineEvent.new(num(item)?, "frame", "", 1.0)?)
+    }
+    out.push_str("F")
+    for time in athena.training.choose_frame_times(events, budget)? {
+        out.push_str(" ${bits(time)}")
+    }
+    out.push_str("\nG")
+    for group in athena.training.group_encounters(events, athena.training.DEFAULT_GAP_SECONDS)? {
+        out.push_str(" ${group.len()}")
+    }
+    out.push_str("\n")
+}

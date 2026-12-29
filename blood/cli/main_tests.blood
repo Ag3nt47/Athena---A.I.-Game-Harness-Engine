@@ -1,0 +1,58 @@
+namespace athena.cli
+
+priv fn describe(request: Request) -> str {
+    match request {
+        .Preflight { data_root, json } => "preflight root=${data_root ?? "(default)"} json=$json",
+        .Version => "version",
+        .Help => "help",
+        .Misuse { complaint } => "misuse: $complaint",
+    }
+}
+
+test "preflight alone uses the default data root" {
+    assert describe(parse_arguments(["preflight"])) == "preflight root=(default) json=false"
+}
+
+test "preflight takes a data root in either spelling" {
+    assert describe(parse_arguments(["preflight", "--data-root", "/data", "--json"])) == "preflight root=/data json=true"
+    assert describe(parse_arguments(["preflight", "--json", "--data-root=/data"])) == "preflight root=/data json=true"
+}
+
+test "version and help are recognised" {
+    assert describe(parse_arguments(["--version"])) == "version"
+    assert describe(parse_arguments(["-h"])) == "help"
+    assert describe(parse_arguments(["preflight", "--help"])) == "help"
+}
+
+test "a command is required" {
+    assert describe(parse_arguments([])) == "misuse: a command is required: preflight"
+}
+
+test "unknown input is refused" {
+    assert describe(parse_arguments(["launch"])) == "misuse: unknown command or option: launch"
+    assert describe(parse_arguments(["preflight", "--enable-input"])) == "misuse: unrecognized argument: --enable-input"
+    assert describe(parse_arguments(["preflight", "--data-root"])) == "misuse: --data-root expects a folder"
+}
+
+test "text output marks each check" {
+    let checks = [
+        Check { name: "operating_system", passed: true, detail: "Windows" },
+        Check { name: "input_opt_in", passed: false, detail: "off" },
+    ]
+    assert render_text(checks) == "PASS  operating_system: Windows\nWAIT  input_opt_in: off\n"
+}
+
+test "json output matches python's indent=2 form" {
+    let checks: Vec<Check> = [Check { name: "data_root_absolute", passed: true, detail: "/données" }]
+    let expected = """
+[
+  {
+    "name": "data_root_absolute",
+    "passed": true,
+    "detail": "/donn\\u00e9es"
+  }
+]
+"""
+    expected.push("\n")
+    assert render_json(checks) == expected
+}

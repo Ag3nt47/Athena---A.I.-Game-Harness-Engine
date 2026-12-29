@@ -1,0 +1,7 @@
+Package {
+    name: "athena"
+    version: "0.1.0"
+    // Pure logic: this package may not touch files, the network, the clock,
+    // processes, the environment or the terminal. The compiler enforces it.
+    caps: []
+}

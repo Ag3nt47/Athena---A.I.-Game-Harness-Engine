@@ -1,0 +1,16 @@
+Package {
+    name: "athena.cli"
+    version: "0.1.0"
+    entry: "athena.cli.main"
+    deps: [Dep { name: "athena" }]
+    // The command reads the file system, the environment and its arguments,
+    // and writes to the terminal. It cannot reach the network, start a
+    // process or read the clock.
+    caps: [.Fs, .Env, .Stdio]
+    // One C function measures free disk space; Blood's standard library
+    // does not offer that yet.
+    ffi: Ffi {
+        symbols: ["athena_free_bytes"]
+        common: Link { c_sources: ["native/free_space.c"] }
+    }
+}

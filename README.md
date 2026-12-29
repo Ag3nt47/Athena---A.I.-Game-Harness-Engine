@@ -11,9 +11,27 @@ python3 -m unittest discover -s tests -v
 PYTHONPATH=src python3 -m athena.cli preflight --json
 ```
 
+The same foundation is also available [written in Blood](#blood-version), an experimental second version kept beside the Python one.
+
 Athena is designed to turn a player's demonstrations, corrections, and commentary into a playbook an AI agent can use and improve. The first planned commercial-game target is the offline **Halo: Combat Evolved Anniversary** campaign in **Halo: The Master Chief Collection** on Steam, after validation in Athena’s own practice range.
 
 The Windows PC will run the game, capture gameplay, and handle immediate controller decisions. A paired Mac can run the strategist, review recordings, and host the operator console. Athena is designed to run standalone, with Consilium available as an optional integration.
+
+## Blood version
+
+[`blood/`](blood/README.md) holds a second version of the 0.1.0 foundation written in [Blood](https://github.com/anomalyco/blood), a new compiled language: the same nine pure-logic modules and the same read-only `preflight` command. The Python package remains the reference.
+
+```bash
+cd blood
+blood test
+blood build athena.cli.main -o athena-preflight && ./athena-preflight preflight --json
+```
+
+- **Checked against Python.** All 48 Python tests are ported and pass, with 30 more added. Across 48,000 random inputs the two versions gave the same results, apart from 70 range and lead-angle values that differ in the sixteenth significant digit. The two `preflight` commands print identical output.
+- **Faster.** Five million tactical calculations take about 0.15 seconds, against 12 to 14 seconds in Python. Athena has no runtime yet, so this is headroom for the planned real-time loop, not a fix for a current problem.
+- **Experimental.** Blood is early pre-alpha with no compatibility promise, and its Windows support is experimental. The port is pinned to Blood 0.0.26 and has been built and tested on Linux only.
+
+The [Blood README](blood/README.md) lists what was measured, what Blood adds, and where the two versions differ.
 
 ## Long-term vision
 

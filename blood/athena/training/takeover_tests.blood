@@ -1,0 +1,46 @@
+namespace athena.training
+
+test "human input takes over immediately" {
+    let controller: TakeoverController<str> = TakeoverController.standard()?
+    assert controller.update(1.0, human_active: true, agent_input_allowed: true)? == .Human
+}
+
+test "takeover records lead up" {
+    let controller: TakeoverController<str> = TakeoverController.new(0.75, 5.0)?
+    controller.record_agent_action(1.0, "advance")?
+    controller.record_agent_action(7.0, "fire")?
+    let _ = controller.update(7.1, human_active: true, agent_input_allowed: true)?
+    assert controller.events[0].lead_up.len() == 1
+    assert controller.events[0].lead_up[0].action == "fire"
+}
+
+test "agent resumes only after quiet period" {
+    let controller: TakeoverController<str> = TakeoverController.new(0.75, 5.0)?
+    let _ = controller.update(1.0, human_active: true, agent_input_allowed: true)?
+    assert controller.update(1.7, human_active: false, agent_input_allowed: true)? == .Human
+    assert controller.update(1.75, human_active: false, agent_input_allowed: true)? == .Agent
+}
+
+test "focus loss releases and requires explicit rearm" {
+    let controller: TakeoverController<str> = TakeoverController.standard()?
+    assert controller.update(1.0, human_active: false, agent_input_allowed: false)? == .Released
+    assert controller.update(2.0, human_active: false, agent_input_allowed: true)? == .Released
+    assert controller.arm_agent(human_active: false, agent_input_allowed: true)? == .Agent
+}
+
+// Beyond the Python suite.
+test "history keeps only the newest actions" {
+    let controller: TakeoverController<u64> = TakeoverController.new(0.75, 1000.0)?
+    for index in 0..(HISTORY_LIMIT + 25) {
+        controller.record_agent_action(index.to_f64() / 1000.0, index)?
+    }
+    let _ = controller.update(1.0, human_active: true, agent_input_allowed: true)?
+    assert controller.events[0].lead_up.len() == HISTORY_LIMIT
+    assert controller.events[0].lead_up[0].action == 25
+}
+
+test "agent cannot be armed while the human is active" {
+    let controller: TakeoverController<str> = TakeoverController.standard()?
+    let outcome = try controller.arm_agent(human_active: true, agent_input_allowed: true)
+    assert outcome.is_err()
+}

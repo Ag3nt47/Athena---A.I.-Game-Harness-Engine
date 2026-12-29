@@ -1,0 +1,6 @@
+Workspace {
+    members: ["athena", "cli", "compare"]
+    // Blood is pre-alpha and changes between releases; this is the compiler
+    // the port was written and tested with.
+    toolchain: "0.0.26"
+}

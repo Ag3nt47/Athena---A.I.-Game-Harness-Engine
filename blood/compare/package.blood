@@ -1,0 +1,7 @@
+Package {
+    name: "compare"
+    version: "0.1.0"
+    entry: "compare.main"
+    deps: [Dep { name: "athena" }]
+    caps: [.Fs, .Env, .Stdio]
+}

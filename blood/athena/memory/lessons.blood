@@ -1,0 +1,92 @@
+// Slow lessons, fast rules, and evidence-gated transfer between games.
+namespace athena.memory
+
+@derive(Copy, Eq, Show)
+pub enum LessonStatus { Candidate, Proven, Failed }
+
+pub fn LessonStatus.name(status: LessonStatus) -> str {
+    match status {
+        .Candidate => "candidate",
+        .Proven => "proven",
+        .Failed => "failed",
+    }
+}
+
+@derive(Copy)
+pub struct ResultCount {
+    pub successes: u64 = 0
+    pub failures: u64 = 0
+}
+
+pub fn ResultCount.status(counts: ResultCount) -> LessonStatus {
+    let total = counts.successes + counts.failures
+    let rate = if total == 0 { 0.0 } else { counts.successes.to_f64() / total.to_f64() }
+    if counts.successes >= 3 && rate >= 0.70 {
+        return .Proven
+    }
+    if counts.failures >= 3 && rate <= 0.30 {
+        return .Failed
+    }
+    .Candidate
+}
+
+pub struct Lesson {
+    pub id: str
+    pub text: str
+    pub tags: Vec<str>
+    pub kit: str
+    pub learned_in: str
+    pub origin: str
+    /// The lesson's fast rule form, as the JSON the reflex runtime reads.
+    pub fast: Option<std.json.Value> = .None
+    pub results: Map<str, ResultCount> = Map.new()
+    pub human_directed: bool = false
+}
+
+pub fn Lesson.record(mut lesson: Lesson, game: str, success: bool) -> LessonStatus {
+    let counts = lesson.results.lookup(game) ?? ResultCount {}
+    if success {
+        counts.successes += 1
+    } else {
+        counts.failures += 1
+    }
+    lesson.results.insert(game.clone(), counts)
+    counts.status()
+}
+
+pub fn Lesson.status_in(lesson: Lesson, game: str) -> LessonStatus {
+    if lesson.human_directed && game == lesson.learned_in {
+        return .Proven
+    }
+    (lesson.results.lookup(game) ?? ResultCount {}).status()
+}
+
+/// Games where the lesson has proven out, in sorted order.
+pub fn Lesson.proven_games(lesson: Lesson) -> Vec<str> {
+    let games: Vec<str> = []
+    for game in lesson.results.keys_view() {
+        if lesson.results.get_view(game) is .Some(counts) {
+            if counts.status() == .Proven {
+                games.push(game.clone())
+            }
+        }
+    }
+    games.sort()
+    games
+}
+
+pub fn Lesson.genre_proven(lesson: Lesson) -> bool {
+    lesson.proven_games().len() >= 2
+}
+
+pub fn Lesson.transferable_to(lesson: Lesson, game: str, kit: str) -> bool {
+    kit == lesson.kit && game != lesson.learned_in && !lesson.proven_games().is_empty()
+}
+
+pub fn Lesson.compile_fast(lesson: Lesson, game: str) -> std.json.Value fails { athena.Invalid } {
+    let .Some(fast) = lesson.fast else { fail athena.invalid("lesson has no fast rule form") }
+    if lesson.status_in(game) != .Proven && !lesson.genre_proven() {
+        fail athena.invalid("lesson has not proven out for fast memory")
+    }
+    fast.clone()
+}

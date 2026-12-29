@@ -1,0 +1,53 @@
+namespace athena.training
+
+test "encounters split on large gap" {
+    let events = [
+        TimelineEvent.new(1.0, "enemy", "one", 0.9)?,
+        TimelineEvent.new(4.0, "shot", "two", 0.9)?,
+        TimelineEvent.new(30.0, "enemy", "three", 0.9)?,
+    ]
+    assert group_encounters(events, DEFAULT_GAP_SECONDS)?.len() == 2
+}
+
+test "frame budget is bounded" {
+    let events: Vec<TimelineEvent> = []
+    for index in 0..20u64 {
+        events.push(TimelineEvent.new(index.to_f64(), "frame", "$index", 1.0)?)
+    }
+    let chosen = choose_frame_times(events, 5)?
+    assert chosen.len() == 5
+    assert chosen[0] == 0.0
+    assert chosen[4] == 19.0
+}
+
+test "supported aspect ratio" {
+    assert supported_video(1920, 1080, [(16, 9)])
+    assert !supported_video(1000, 1000, [(16, 9)])
+}
+
+// Beyond the Python suite.
+test "encounters come out in time order" {
+    let events = [
+        TimelineEvent.new(30.0, "enemy", "three", 0.9)?,
+        TimelineEvent.new(4.0, "shot", "two", 0.9)?,
+        TimelineEvent.new(1.0, "enemy", "one", 0.9)?,
+    ]
+    let groups = group_encounters(events, DEFAULT_GAP_SECONDS)?
+    assert groups[0].len() == 2
+    assert groups[0][0].detail() == "one"
+    assert groups[1][0].detail() == "three"
+}
+
+test "evenly spread frames match the Python selection" {
+    let events: Vec<TimelineEvent> = []
+    for index in 0..20u64 {
+        events.push(TimelineEvent.new(index.to_f64(), "frame", "$index", 1.0)?)
+    }
+    assert choose_frame_times(events, 5)? == [0.0, 5.0, 10.0, 14.0, 19.0]
+    assert choose_frame_times(events, 1)? == [10.0]
+}
+
+test "timeline event rejects an impossible confidence" {
+    let outcome = try TimelineEvent.new(1.0, "enemy", "one", 1.5)
+    assert outcome.is_err()
+}

@@ -1,0 +1,13 @@
+namespace athena
+
+/// The Athena foundation version this port tracks.
+pub const VERSION: str = "0.1.0"
+
+/// A rejected input. Every check that raises `ValueError` in the Python
+/// foundation fails with this in the Blood port.
+@derive(Eq, Show)
+pub struct Invalid { pub reason: str }
+
+pub fn invalid(reason: str) -> Invalid {
+    Invalid { reason: reason.clone() }
+}

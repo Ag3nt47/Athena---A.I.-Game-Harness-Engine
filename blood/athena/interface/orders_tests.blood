@@ -1,0 +1,94 @@
+namespace athena.interface
+
+priv fn vocabulary() -> Vocabulary {
+    Vocabulary {
+        stance: ["advance", "fall_back", "hold"],
+        priority_target: ["heavy", "light"],
+        weapon_pref: ["energy_sidearm", "rifle"],
+    }
+}
+
+priv fn payload(stance: str, ttl: str, extra: str) -> std.json.Value fails { std.json.Bad } {
+    let text = r#"{"t": 100.0, "ttl_s": "#
+    text.push(ttl)
+    text.push(r#", "default": {"stance": ""#)
+    text.push(stance)
+    text.push(r#"", "priority_target": "heavy"}, "rules": [{"when": {"shield_pct": {"lt": 40}}, "then": {"stance": "fall_back"}}, {"when": {"contacts": {"eq": 0}}, "then": {"stance": "advance", "priority_target": null}}], "reason": "Strip shields, then push.""#)
+    text.push(extra)
+    text.push("}")
+    std.json.Value.parse(text)?
+}
+
+priv fn standard_order() -> ConditionalOrder fails { std.json.Bad, athena.Invalid } {
+    validate_order(payload("advance", "4.0", "")?, vocabulary())?
+}
+
+priv fn hold() -> Action {
+    Action { stance: .Named("hold") }
+}
+
+priv fn reading(name: str, value: f64) -> Map<str, Scalar> {
+    let state: Map<str, Scalar> = Map.new()
+    state.insert(name.clone(), Scalar.Number(value))
+    state
+}
+
+test "valid order uses matching rule" {
+    let decision = resolve(.Some(standard_order()?), 102.0, reading("shield_pct", 22.0), hold(), .None)
+    assert decision.action.stance == .Named("fall_back")
+}
+
+test "default when no rule matches" {
+    let state = reading("shield_pct", 80.0)
+    state.insert("contacts", Scalar.Number(2.0))
+    assert resolve(.Some(standard_order()?), 102.0, state, hold(), .None).source == .Default
+}
+
+test "expired order falls back" {
+    assert resolve(.Some(standard_order()?), 105.0, Map.new(), hold(), .None).source == .Fallback
+}
+
+test "veto wins" {
+    let decision = resolve(.Some(standard_order()?), 101.0, Map.new(), hold(), .Some("focus_lost"))
+    assert decision.source == .Veto
+    assert decision.veto == .Some("focus_lost")
+}
+
+test "rejects unknown vocabulary" {
+    let outcome = try validate_order(payload("speedrun", "4.0", "")?, vocabulary())
+    assert outcome.is_err()
+}
+
+test "rejects long ttl" {
+    let outcome = try validate_order(payload("advance", "7", "")?, vocabulary())
+    assert outcome.is_err()
+}
+
+test "rejects unknown fields" {
+    let outcome = try validate_order(payload("advance", "4.0", r#", "shell": "calc.exe""#)?, vocabulary())
+    assert outcome.is_err()
+}
+
+// Beyond the Python suite.
+test "second rule clears the priority target" {
+    let decision = resolve(.Some(standard_order()?), 102.0, reading("contacts", 0.0), hold(), .None)
+    assert decision.source == .Rule
+    assert decision.action == Action { stance: .Named("advance"), priority_target: .Cleared }
+}
+
+test "no order falls back" {
+    let decision = resolve(.None, 1.0, Map.new(), hold(), .None)
+    assert decision.source == .Fallback
+    assert decision.action == hold()
+}
+
+test "unknown field is named in the refusal" {
+    let reason = try {
+        let _ = validate_order(payload("advance", "4.0", r#", "shell": "calc.exe""#)?, vocabulary())?
+        "accepted"
+    } catch {
+        athena.Invalid { reason } => reason,
+        std.json.Bad { .. } => "bad json",
+    }
+    assert reason == "unknown order fields: shell"
+}

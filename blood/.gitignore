@@ -1,0 +1,10 @@
+.blood/
+/athena-preflight
+/athena-compare
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj

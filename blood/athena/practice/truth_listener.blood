@@ -1,0 +1,135 @@
+// Parse the practice range's bounded newline-delimited truth feed.
+namespace athena.practice
+
+pub const MAX_TRUTH_LINE_BYTES: u64 = 65536
+pub const MAX_OBJECTS: u64 = 256
+
+pub struct TruthObject {
+    pub id: str
+    pub kind: str
+    pub distance_m: f64
+    pub screen_box: (f64, f64, f64, f64)
+}
+
+pub struct TruthFrame {
+    pub timestamp: f64
+    pub game_state: athena.core.GamePhase
+    pub player_position: (f64, f64, f64)
+    pub facing_deg: f64
+    pub shields: f64
+    pub ammo: u64
+    pub objects: Vec<TruthObject>
+    pub screenshot: Option<str>
+}
+
+pub fn parse_truth_line(line: str) -> TruthFrame fails { athena.Invalid } {
+    parse_truth_bytes(std.bytes.of_str(line))?
+}
+
+pub fn parse_truth_bytes(line: [u8]) -> TruthFrame fails { athena.Invalid } {
+    if line.len() > MAX_TRUTH_LINE_BYTES {
+        fail athena.invalid("truth line exceeds its size limit")
+    }
+    let raw = match move (try std.json.Value.parse_bytes(line)) {
+        .Ok(value) => value,
+        .Err(bad) => fail athena.invalid("invalid truth JSON: ${bad.format()}"),
+    }
+    if !raw.is_object() {
+        fail athena.invalid("truth frame must be an object")
+    }
+    let objects: Vec<TruthObject> = []
+    if raw.get_view("objects") is .Some(listed) {
+        if !listed.is_array() || listed.len() > MAX_OBJECTS {
+            fail athena.invalid("truth objects must be a bounded list")
+        }
+        for index in 0..listed.len() {
+            let .Some(item) = listed.at_view(index) else { continue }
+            objects.push(truth_object(item)?)
+        }
+    }
+    let position = numbers(raw, "player_position", 3)?
+    let timestamp = number(raw, "timestamp")?
+    let facing_deg = number(raw, "facing_deg")?
+    let shields = number(raw, "shields")?
+    let ammo = match raw.get_view("ammo") {
+        .Some(value) => value.as_u64() ?? { fail athena.invalid("ammo must be a non-negative integer") },
+        .None => fail athena.invalid("ammo must be a non-negative integer"),
+    }
+    let game_state = playable_phase(raw)?
+    let screenshot = screenshot_name(raw)?
+    TruthFrame {
+        timestamp,
+        game_state,
+        player_position: (position[0], position[1], position[2]),
+        facing_deg,
+        shields,
+        ammo,
+        objects,
+        screenshot,
+    }
+}
+
+priv fn playable_phase(raw: std.json.Value) -> athena.core.GamePhase fails { athena.Invalid } {
+    let .Some(value) = raw.get_view("game_state") else { fail athena.invalid("unsupported game_state") }
+    let .Some(name) = value.as_str_view() else { fail athena.invalid("unsupported game_state") }
+    let .Some(phase) = athena.core.GamePhase.from_name(name) else { fail athena.invalid("unsupported game_state") }
+    if phase == .Uncertain {
+        fail athena.invalid("unsupported game_state")
+    }
+    phase
+}
+
+priv fn screenshot_name(raw: std.json.Value) -> Option<str> fails { athena.Invalid } {
+    let .Some(value) = raw.get_view("screenshot") else { return .None }
+    if value.is_null() {
+        return .None
+    }
+    let .Some(name) = value.as_str() else { fail athena.invalid("screenshot must be a bounded relative name") }
+    if std.text.char_count(name) > 240 {
+        fail athena.invalid("screenshot must be a bounded relative name")
+    }
+    if name == "" || name == "." || name == ".." || name.contains("/") || name.contains("\\") {
+        fail athena.invalid("screenshot must be a filename, not a path")
+    }
+    .Some(name)
+}
+
+priv fn truth_object(raw: std.json.Value) -> TruthObject fails { athena.Invalid } {
+    if !raw.is_object() {
+        fail athena.invalid("truth object must be an object")
+    }
+    let id = bounded_text(raw, "id", "truth object id is invalid")?
+    let kind = bounded_text(raw, "kind", "truth object kind is invalid")?
+    let distance_m = number(raw, "distance_m")?
+    let corners = numbers(raw, "screen_box", 4)?
+    TruthObject { id, kind, distance_m, screen_box: (corners[0], corners[1], corners[2], corners[3]) }
+}
+
+priv fn bounded_text(raw: std.json.Value, key: str, complaint: str) -> str fails { athena.Invalid } {
+    let .Some(value) = raw.get_view(key) else { fail athena.invalid(complaint) }
+    let .Some(text) = value.as_str() else { fail athena.invalid(complaint) }
+    if text.is_empty() || std.text.char_count(text) > 80 {
+        fail athena.invalid(complaint)
+    }
+    text
+}
+
+priv fn number(raw: std.json.Value, key: str) -> f64 fails { athena.Invalid } {
+    let .Some(value) = raw.get_view(key) else { fail athena.invalid("$key must be a finite number") }
+    let .Some(found) = value.as_f64() else { fail athena.invalid("$key must be a finite number") }
+    found
+}
+
+priv fn numbers(raw: std.json.Value, key: str, length: u64) -> Vec<f64> fails { athena.Invalid } {
+    let .Some(listed) = raw.get_view(key) else { fail athena.invalid("$key must contain $length numbers") }
+    if !listed.is_array() || listed.len() != length {
+        fail athena.invalid("$key must contain $length numbers")
+    }
+    let found: Vec<f64> = []
+    for index in 0..length {
+        let .Some(item) = listed.at_view(index) else { fail athena.invalid("$key must be a finite number") }
+        let .Some(value) = item.as_f64() else { fail athena.invalid("$key must be a finite number") }
+        found.push(value)
+    }
+    found
+}

@@ -1,0 +1,70 @@
+namespace athena.cli
+
+priv fn find(checks: [Check], name: str) -> Check {
+    for check in checks {
+        if check.name == name { return check.clone() }
+    }
+    Check { name: "missing", passed: false, detail: "" }
+}
+
+test "preflight never enables input" {
+    provide { std.sys.MemFs, Disk.Fixed(0) } {
+        std.sys.Fs.make_dir_all("/data")?
+        let checks = run_preflight("/data", 0)
+        assert !find(checks, "input_opt_in").passed
+        assert !find(checks, "runtime_mode").passed
+    }
+}
+
+test "relative data root is rejected" {
+    provide { std.sys.MemFs, Disk.Fixed(0) } {
+        let checks = run_preflight("relative", 0)
+        assert !find(checks, "data_root_absolute").passed
+    }
+}
+
+// Beyond the Python suite: the disk and the file system are stand-ins, so
+// these run the same on every machine.
+test "free disk passes at the threshold and reports tenths of a GiB" {
+    provide { std.sys.MemFs, Disk.Fixed(53687091200) } {
+        std.sys.Fs.make_dir_all("/data")?
+        assert find(run_preflight("/data", 50), "free_disk") == Check { name: "free_disk", passed: true, detail: "50.0 GiB free" }
+        assert !find(run_preflight("/data", 51), "free_disk").passed
+    }
+}
+
+test "free disk falls back to the parent folder" {
+    provide { std.sys.MemFs, Disk.Fixed(1610612736) } {
+        std.sys.Fs.make_dir_all("/data")?
+        assert find(run_preflight("/data/athena", 1), "free_disk").detail == "1.5 GiB free"
+    }
+}
+
+test "free disk waits when neither folder exists" {
+    provide { std.sys.MemFs, Disk.Fixed(0) } {
+        assert find(run_preflight("/missing/athena", 0), "free_disk") == Check { name: "free_disk", passed: false, detail: "data root parent does not exist" }
+    }
+}
+
+test "checks come in a fixed order" {
+    provide { std.sys.MemFs, Disk.Fixed(0) } {
+        let names = [check.name.clone() for check in run_preflight("/data", 0)]
+        assert names == ["operating_system", "data_root_absolute", "free_disk", "input_opt_in", "runtime_mode"]
+    }
+}
+
+test "native probe measures a real folder" {
+    provide { std.sys.Host, Disk.Native } {
+        let folder = std.r#test.TempDir.new()?
+        let free = try Disk.free_bytes(folder.path())
+        folder.close()?
+        assert free.is_ok()
+    }
+}
+
+test "native probe refuses a folder that does not exist" {
+    provide { Disk.Native } {
+        let free = try Disk.free_bytes("/athena-preflight/no-such-folder")
+        assert free.is_err()
+    }
+}

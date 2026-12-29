@@ -1,0 +1,239 @@
+// Strict, bounded conditional orders for the Windows reflex runtime.
+namespace athena.interface
+
+pub const MAX_RULES: u64 = 16
+pub const MAX_TTL_SECONDS: f64 = 6.0
+pub const ALLOWED_STATE_FIELDS: [str; 5] = ["shield_pct", "contacts", "ammo", "distance_m", "game_state"]
+
+/// A state reading or a condition's comparison value: a number or a word.
+pub enum Scalar { Number { value: f64 }, Text { value: str } }
+
+@derive(Copy, Eq, Show)
+pub enum Operator { Lt, Lte, Eq, Gte, Gt }
+
+pub fn Operator.from_name(name: str) -> Option<Operator> {
+    match name {
+        "lt" => .Some(.Lt),
+        "lte" => .Some(.Lte),
+        "eq" => .Some(.Eq),
+        "gte" => .Some(.Gte),
+        "gt" => .Some(.Gt),
+        _ => .None,
+    }
+}
+
+/// One part of an action: left out, cleared with JSON `null`, or set to a
+/// word from the game pack's vocabulary.
+@derive(Eq, Show)
+pub enum Setting { Unset, Cleared, Named { value: str } }
+
+/// What the reflex runtime is told to do. The three parts are the whole
+/// bounded action vocabulary; an order cannot name anything else.
+@derive(Eq, Show)
+pub struct Action {
+    pub stance: Setting = .Unset
+    pub priority_target: Setting = .Unset
+    pub weapon_pref: Setting = .Unset
+}
+
+/// The words a game pack allows for each part of an action.
+pub struct Vocabulary {
+    pub stance: Vec<str> = []
+    pub priority_target: Vec<str> = []
+    pub weapon_pref: Vec<str> = []
+}
+
+pub struct Condition {
+    pub field: str
+    pub operator: Operator
+    pub value: Scalar
+}
+
+pub fn Condition.matches(condition: Condition, state: Map<str, Scalar>) -> bool {
+    let .Some(actual) = state.get_view(condition.field) else { return false }
+    match (actual, condition.value) {
+        (.Number(have), .Number(want)) => match condition.operator {
+            .Lt => have < want,
+            .Lte => have <= want,
+            .Eq => have == want,
+            .Gte => have >= want,
+            .Gt => have > want,
+        },
+        (.Text(have), .Text(want)) => condition.operator == .Eq && have == want,
+        _ => false,
+    }
+}
+
+pub struct Rule {
+    pub condition: Condition
+    pub action: Action
+}
+
+pub struct ConditionalOrder {
+    pub issued_at: f64
+    pub ttl_seconds: f64
+    pub default_action: Action
+    pub rules: Vec<Rule>
+    pub reason: str
+}
+
+pub fn ConditionalOrder.expired(order: ConditionalOrder, now: f64) -> bool {
+    now > order.issued_at + order.ttl_seconds
+}
+
+@derive(Copy, Eq, Show)
+pub enum DecisionSource { Veto, Fallback, Rule, Default }
+
+pub fn DecisionSource.name(source: DecisionSource) -> str {
+    match source {
+        .Veto => "veto",
+        .Fallback => "fallback",
+        .Rule => "rule",
+        .Default => "default",
+    }
+}
+
+pub struct Decision {
+    pub action: Action
+    pub source: DecisionSource
+    pub veto: Option<str> = .None
+}
+
+/// Checks an order as it arrives, as parsed JSON, against the game pack's
+/// vocabulary. Anything outside the bounded shape is refused.
+pub fn validate_order(payload: std.json.Value, vocabulary: Vocabulary) -> ConditionalOrder fails { athena.Invalid } {
+    let unknown: Vec<str> = []
+    for name in member_names(payload, "order must be an object")? {
+        let known = name == "t" || name == "ttl_s" || name == "default" || name == "rules" || name == "reason"
+        if !known && !unknown.contains(name) {
+            unknown.push(name.clone())
+        }
+    }
+    if !unknown.is_empty() {
+        unknown.sort()
+        fail athena.invalid("unknown order fields: ${std.text.join(unknown, ", ")}")
+    }
+    let issued_at = finite_number(payload.get_view("t"), "t")?
+    let ttl = finite_number(payload.get_view("ttl_s"), "ttl_s")?
+    if !(ttl > 0.0 && ttl <= MAX_TTL_SECONDS) {
+        fail athena.invalid("ttl_s must be greater than zero and no more than 6")
+    }
+    let default_action = validate_action(payload.get_view("default"), vocabulary)?
+    let rules: Vec<Rule> = []
+    if payload.get_view("rules") is .Some(listed) {
+        if !listed.is_array() || listed.len() > MAX_RULES {
+            fail athena.invalid("rules must be a list with no more than 16 entries")
+        }
+        for index in 0..listed.len() {
+            let .Some(raw_rule) = listed.at_view(index) else { continue }
+            rules.push(validate_rule(raw_rule, vocabulary)?)
+        }
+    }
+    let reason = ""
+    if payload.get_view("reason") is .Some(given) {
+        let .Some(text) = given.as_str() else { fail athena.invalid("reason must be a string no longer than 300 characters") }
+        if std.text.char_count(text) > 300 {
+            fail athena.invalid("reason must be a string no longer than 300 characters")
+        }
+        reason = text
+    }
+    ConditionalOrder { issued_at, ttl_seconds: ttl, default_action, rules, reason }
+}
+
+/// Picks the action for this moment. A veto wins, then a live order's first
+/// matching rule, then its default; with no live order the fallback applies.
+pub fn resolve(order: Option<ConditionalOrder>, now: f64, state: Map<str, Scalar>, fallback: Action, veto: Option<str>) -> Decision {
+    if veto is .Some(cause) {
+        if !cause.is_empty() {
+            return Decision { action: fallback.clone(), source: .Veto, veto: .Some(cause.clone()) }
+        }
+    }
+    let .Some(live) = order else { return Decision { action: fallback.clone(), source: .Fallback } }
+    if live.expired(now) {
+        return Decision { action: fallback.clone(), source: .Fallback }
+    }
+    for rule in live.rules {
+        if rule.condition.matches(state) {
+            return Decision { action: rule.action.clone(), source: .Rule }
+        }
+    }
+    Decision { action: live.default_action.clone(), source: .Default }
+}
+
+priv fn validate_rule(raw: std.json.Value, vocabulary: Vocabulary) -> Rule fails { athena.Invalid } {
+    let names = member_names(raw, "each rule must contain only when and then")?
+    if names.len() != 2 || !names.contains("when") || !names.contains("then") {
+        fail athena.invalid("each rule must contain only when and then")
+    }
+    let .Some(when) = raw.get_view("when") else { fail athena.invalid("each rule must contain only when and then") }
+    let fields = member_names(when, "when must contain exactly one state field")?
+    if fields.len() != 1 {
+        fail athena.invalid("when must contain exactly one state field")
+    }
+    let field = fields[0].clone()
+    let .Some(operation) = when.get_view(field) else { fail athena.invalid("condition uses an unsupported state field") }
+    if !has_word(ALLOWED_STATE_FIELDS, field) || !operation.is_object() || operation.len() != 1 {
+        fail athena.invalid("condition uses an unsupported state field")
+    }
+    let operators = member_names(operation, "condition uses an unsupported state field")?
+    let .Some(operator) = Operator.from_name(operators[0]) else { fail athena.invalid("condition uses an unsupported operator or value") }
+    let .Some(given) = operation.get_view(operators[0]) else { fail athena.invalid("condition uses an unsupported operator or value") }
+    let value = if given.is_number() {
+        let .Some(number) = given.as_f64() else { fail athena.invalid("condition value must be finite") }
+        Scalar.Number(number)
+    } else if given.is_str() {
+        Scalar.Text(given.as_str() ?? "")
+    } else {
+        fail athena.invalid("condition uses an unsupported operator or value")
+    }
+    Rule { condition: Condition { field, operator, value }, action: validate_action(raw.get_view("then"), vocabulary)? }
+}
+
+priv fn validate_action(raw: Option<view std.json.Value>, vocabulary: Vocabulary) -> Action fails { athena.Invalid } {
+    let .Some(given) = raw else { fail athena.invalid("action must use the bounded action vocabulary") }
+    if !given.is_object() || given.len() == 0 {
+        fail athena.invalid("action must use the bounded action vocabulary")
+    }
+    let action = Action {}
+    for name in member_names(given, "action must use the bounded action vocabulary")? {
+        let .Some(value) = given.get_view(name) else { continue }
+        match name {
+            "stance" => action.stance = setting(value, vocabulary.stance, name)?,
+            "priority_target" => action.priority_target = setting(value, vocabulary.priority_target, name)?,
+            "weapon_pref" => action.weapon_pref = setting(value, vocabulary.weapon_pref, name)?,
+            _ => fail athena.invalid("action must use the bounded action vocabulary"),
+        }
+    }
+    action
+}
+
+priv fn setting(value: std.json.Value, allowed: [str], name: str) -> Setting fails { athena.Invalid } {
+    if value.is_null() {
+        return .Cleared
+    }
+    let .Some(word) = value.as_str() else { fail athena.invalid("$name names a value outside the game-pack vocabulary") }
+    if !has_word(allowed, word) {
+        fail athena.invalid("$name names a value outside the game-pack vocabulary")
+    }
+    .Named(word)
+}
+
+priv fn has_word(words: [str], word: str) -> bool {
+    for candidate in words {
+        if candidate == word { return true }
+    }
+    false
+}
+
+priv fn member_names(value: std.json.Value, complaint: str) -> Vec<str> fails { athena.Invalid } {
+    match value {
+        .Object { keys, .. } => std.buf.view_of(keys).to_vec(),
+        _ => fail athena.invalid(complaint),
+    }
+}
+
+priv fn finite_number(raw: Option<view std.json.Value>, name: str) -> f64 fails { athena.Invalid } {
+    let .Some(value) = raw else { fail athena.invalid("$name must be a finite number") }
+    let .Some(number) = value.as_f64() else { fail athena.invalid("$name must be a finite number") }
+    number
+}

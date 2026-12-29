@@ -1,0 +1,72 @@
+// Practice-range scoring and graduation thresholds.
+namespace athena.practice
+
+/// A rectangle on screen. `Box` in the Python foundation; renamed because
+/// `Box` is Blood's built-in heap pointer. Build one with `ScreenBox.new`,
+/// which rejects non-finite coordinates and non-positive dimensions.
+@derive(Copy)
+pub struct ScreenBox {
+    priv x: f64
+    priv y: f64
+    priv width: f64
+    priv height: f64
+}
+
+pub fn ScreenBox.new(x: f64, y: f64, width: f64, height: f64) -> ScreenBox fails { athena.Invalid } {
+    if !(std.f64.is_finite(x) && std.f64.is_finite(y) && std.f64.is_finite(width) && std.f64.is_finite(height)) {
+        fail athena.invalid("box coordinates must be finite")
+    }
+    if width <= 0.0 || height <= 0.0 {
+        fail athena.invalid("box dimensions must be positive")
+    }
+    ScreenBox { x, y, width, height }
+}
+
+pub fn ScreenBox.x(b: ScreenBox) -> f64 { b.x }
+
+pub fn ScreenBox.y(b: ScreenBox) -> f64 { b.y }
+
+pub fn ScreenBox.width(b: ScreenBox) -> f64 { b.width }
+
+pub fn ScreenBox.height(b: ScreenBox) -> f64 { b.height }
+
+pub fn intersection_over_union(left: ScreenBox, right: ScreenBox) -> f64 {
+    let x1 = std.f64.max(left.x, right.x)
+    let y1 = std.f64.max(left.y, right.y)
+    let x2 = std.f64.min(left.x + left.width, right.x + right.width)
+    let y2 = std.f64.min(left.y + left.height, right.y + right.height)
+    let intersection = std.f64.max(0.0, x2 - x1) * std.f64.max(0.0, y2 - y1)
+    let union = left.width * left.height + right.width * right.height - intersection
+    intersection / union
+}
+
+@derive(Copy)
+pub struct Graduation {
+    pub minimum_samples: u64 = 300
+    pub required_agreement: f64 = 0.97
+    pub passed: u64 = 0
+    pub total: u64 = 0
+}
+
+pub fn Graduation.add_numeric(mut grade: Graduation, actual: f64, expected: f64, tolerance: f64) -> bool fails { athena.Invalid } {
+    if tolerance < 0.0 || !(std.f64.is_finite(actual) && std.f64.is_finite(expected) && std.f64.is_finite(tolerance)) {
+        fail athena.invalid("reading and tolerance must be finite; tolerance cannot be negative")
+    }
+    grade.add(std.f64.abs(actual - expected) <= tolerance)
+}
+
+pub fn Graduation.add(mut grade: Graduation, agrees: bool) -> bool {
+    grade.total += 1
+    if agrees {
+        grade.passed += 1
+    }
+    agrees
+}
+
+pub fn Graduation.agreement(grade: Graduation) -> f64 {
+    if grade.total == 0 { 0.0 } else { grade.passed.to_f64() / grade.total.to_f64() }
+}
+
+pub fn Graduation.graduated(grade: Graduation) -> bool {
+    grade.total >= grade.minimum_samples && grade.agreement() >= grade.required_agreement
+}

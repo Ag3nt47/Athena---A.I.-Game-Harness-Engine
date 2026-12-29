@@ -1,0 +1,194 @@
+// Device discovery, verified abstract bindings, and look calibration.
+namespace athena.core
+
+@derive(Copy, Eq, Show)
+pub enum DeviceFamily { Xbox, Playstation, KeyboardMouse, Unknown }
+
+pub fn DeviceFamily.name(family: DeviceFamily) -> str {
+    match family {
+        .Xbox => "xbox",
+        .Playstation => "playstation",
+        .KeyboardMouse => "keyboard_mouse",
+        .Unknown => "unknown",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum BindingSource { Settings, Prompt, Demonstration, SafeProbe }
+
+pub fn BindingSource.name(source: BindingSource) -> str {
+    match source {
+        .Settings => "settings",
+        .Prompt => "prompt",
+        .Demonstration => "demonstration",
+        .SafeProbe => "safe_probe",
+    }
+}
+
+pub struct Binding {
+    pub action: str
+    pub physical_input: str
+    pub source: BindingSource
+    pub verified: bool = false
+}
+
+@derive(Copy)
+pub struct LookCalibration {
+    pub input_amount: f64
+    pub pixels_moved: f64
+    pub duration_seconds: f64
+}
+
+pub fn LookCalibration.pixels_per_input_second(sample: LookCalibration) -> f64 fails { athena.Invalid } {
+    if sample.input_amount == 0.0 || sample.duration_seconds <= 0.0 {
+        fail athena.invalid("look calibration requires non-zero input and positive duration")
+    }
+    sample.pixels_moved / sample.input_amount / sample.duration_seconds
+}
+
+/// `verify` was asked about an action that has no binding yet.
+@derive(Eq, Show)
+pub struct UnboundAction { pub action: str }
+
+/// One binding as written by `ControlProfile.record`.
+@derive(std.Json)
+pub struct BindingRecord {
+    pub action: str
+    pub physical_input: str
+    pub source: str
+    pub verified: bool
+}
+
+/// A profile as plain data, with actions in sorted order.
+@derive(std.Json)
+pub struct ProfileRecord {
+    pub device_family: str
+    pub required_actions: Vec<str>
+    pub bindings: Map<str, BindingRecord>
+}
+
+pub struct ControlProfile {
+    pub family: DeviceFamily
+    priv required: Vec<str>
+    priv bindings: Map<str, Binding>
+}
+
+pub fn ControlProfile.new(family: DeviceFamily, required_actions: [str]) -> ControlProfile fails { athena.Invalid } {
+    let required: Vec<str> = []
+    for action in required_actions {
+        let cleaned = clean_action(action)?
+        if !required.contains(cleaned) {
+            required.push(move cleaned)
+        }
+    }
+    required.sort()
+    ControlProfile { family, required, bindings: Map.new() }
+}
+
+/// The required actions, cleaned, without repeats, in sorted order.
+pub fn ControlProfile.required_actions(profile: ControlProfile) -> Vec<str> {
+    profile.required.clone()
+}
+
+pub fn ControlProfile.bind(mut profile: ControlProfile, binding: Binding) fails { athena.Invalid } {
+    let action = clean_action(binding.action)?
+    let physical = std.text.trim(binding.physical_input)
+    if physical.is_empty() || std.text.char_count(physical) > 80 {
+        fail athena.invalid("physical input must be 1-80 characters")
+    }
+    let stored = Binding { action: action.clone(), physical_input: physical, source: binding.source, verified: binding.verified }
+    profile.bindings.insert(move action, move stored)
+}
+
+pub fn ControlProfile.verify(mut profile: ControlProfile, action: str) fails { athena.Invalid, UnboundAction } {
+    let cleaned = clean_action(action)?
+    let .Some(binding) = profile.bindings.lookup(cleaned) else {
+        fail UnboundAction { action: cleaned }
+    }
+    let verified = Binding { action: binding.action, physical_input: binding.physical_input, source: binding.source, verified: true }
+    profile.bindings.insert(move cleaned, move verified)
+}
+
+/// True once every required action has a verified binding.
+pub fn ControlProfile.ready(profile: ControlProfile) -> bool {
+    profile.missing().is_empty()
+}
+
+/// Required actions that have no verified binding, in sorted order.
+pub fn ControlProfile.missing(profile: ControlProfile) -> Vec<str> {
+    let missing: Vec<str> = []
+    for action in profile.required {
+        let verified = if profile.bindings.get_view(action) is .Some(binding) { binding.verified } else { false }
+        if !verified {
+            missing.push(action.clone())
+        }
+    }
+    missing
+}
+
+pub fn ControlProfile.record(profile: ControlProfile) -> ProfileRecord {
+    let actions = profile.bindings.keys()
+    actions.sort()
+    let bindings: Map<str, BindingRecord> = Map.new()
+    for action in actions {
+        if profile.bindings.get_view(action) is .Some(binding) {
+            bindings.insert(action.clone(), BindingRecord {
+                action: binding.action.clone(),
+                physical_input: binding.physical_input.clone(),
+                source: binding.source.name(),
+                verified: binding.verified,
+            })
+        }
+    }
+    ProfileRecord { device_family: profile.family.name(), required_actions: profile.required.clone(), bindings }
+}
+
+pub fn detect_device_from_prompt(text: str) -> DeviceFamily {
+    let normalized = std.text.join(std.text.split_whitespace(std.text.upper(text)), " ")
+    if contains_any(normalized, ["CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "L1", "R1"]) {
+        return .Playstation
+    }
+    if contains_any(normalized, ["BUTTON A", "BUTTON B", "BUTTON X", "BUTTON Y", "LB", "RB"]) {
+        return .Xbox
+    }
+    if contains_any(normalized, ["PRESS ENTER", "PRESS SPACE", "LEFT MOUSE", "RIGHT MOUSE"]) {
+        return .KeyboardMouse
+    }
+    .Unknown
+}
+
+pub fn average_look_response(samples: [LookCalibration]) -> f64 fails { athena.Invalid } {
+    if samples.is_empty() {
+        fail athena.invalid("at least one finite calibration is required")
+    }
+    let total = 0.0
+    for sample in samples {
+        let value = sample.pixels_per_input_second()?
+        if !std.f64.is_finite(value) {
+            fail athena.invalid("at least one finite calibration is required")
+        }
+        total += value
+    }
+    total / samples.len().to_f64()
+}
+
+priv fn contains_any(text: str, tokens: [str]) -> bool {
+    for token in tokens {
+        if text.contains(token) { return true }
+    }
+    false
+}
+
+priv fn clean_action(action: str) -> str fails { athena.Invalid } {
+    let cleaned = std.text.lower(std.text.trim(action)).replace(" ", "_")
+    let simple = !cleaned.is_empty() && std.text.char_count(cleaned) <= 48
+    for c in cleaned.chars() {
+        if !(std.text.is_alphanumeric(c) || c == '_') {
+            simple = false
+        }
+    }
+    if !simple {
+        fail athena.invalid("action must be a simple 1-48 character identifier")
+    }
+    cleaned
+}

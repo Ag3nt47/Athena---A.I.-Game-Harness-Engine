@@ -1,0 +1,167 @@
+// Hold-time game-state detection with fail-closed input permission.
+namespace athena.core
+
+@derive(Copy, Eq, Show)
+pub enum GamePhase { Play, Cutscene, Loading, Menu, Down, MissionEnd, Uncertain }
+
+/// The phase a clue or truth-feed name stands for, or `.None` for an unknown name.
+pub fn GamePhase.from_name(name: str) -> Option<GamePhase> {
+    match name {
+        "play" => .Some(.Play),
+        "cutscene" => .Some(.Cutscene),
+        "loading" => .Some(.Loading),
+        "menu" => .Some(.Menu),
+        "down" => .Some(.Down),
+        "mission_end" => .Some(.MissionEnd),
+        "uncertain" => .Some(.Uncertain),
+        _ => .None,
+    }
+}
+
+pub fn GamePhase.name(phase: GamePhase) -> str {
+    match phase {
+        .Play => "play",
+        .Cutscene => "cutscene",
+        .Loading => "loading",
+        .Menu => "menu",
+        .Down => "down",
+        .MissionEnd => "mission_end",
+        .Uncertain => "uncertain",
+    }
+}
+
+@derive(Copy)
+pub struct GameState {
+    pub phase: GamePhase
+    pub confidence: f64
+    pub since: f64
+}
+
+/// Input is allowed only while the held phase is PLAY.
+pub fn GameState.input_allowed(state: GameState) -> bool {
+    state.phase == .Play
+}
+
+/// Seconds a phase must stay convincing before the detector accepts it.
+@derive(Copy)
+pub struct Holds {
+    pub play: f64 = 0.20
+    pub cutscene: f64 = 0.50
+    pub loading: f64 = 0.35
+    pub menu: f64 = 0.20
+    pub down: f64 = 0.20
+    pub mission_end: f64 = 0.20
+}
+
+pub fn Holds.for_phase(holds: Holds, phase: GamePhase) -> f64 {
+    match phase {
+        .Play => holds.play,
+        .Cutscene => holds.cutscene,
+        .Loading => holds.loading,
+        .Menu => holds.menu,
+        .Down => holds.down,
+        .MissionEnd => holds.mission_end,
+        .Uncertain => 0.25,
+    }
+}
+
+/// One normalized clue score for a named phase.
+pub struct Clue {
+    pub phase: str
+    pub score: f64
+}
+
+/// Accepts normalized clue scores and changes state only after a hold.
+///
+/// Any invalid, tied, or weak observation is treated as uncertain. Input is
+/// therefore allowed only after PLAY itself has remained convincing.
+pub struct GameStateDetector {
+    pub holds: Holds
+    pub minimum_confidence: f64
+    pub ambiguity_margin: f64
+    priv current: GameState
+    priv candidate: GamePhase
+    priv candidate_since: f64
+}
+
+pub fn GameStateDetector.new(holds: Holds, minimum_confidence: f64, ambiguity_margin: f64) -> GameStateDetector {
+    GameStateDetector {
+        holds,
+        minimum_confidence,
+        ambiguity_margin,
+        current: GameState { phase: .Uncertain, confidence: 0.0, since: 0.0 },
+        candidate: .Uncertain,
+        candidate_since: 0.0,
+    }
+}
+
+/// The default holds, a 0.60 minimum confidence and a 0.08 ambiguity margin.
+pub fn GameStateDetector.standard() -> GameStateDetector {
+    GameStateDetector.new(Holds {}, 0.60, 0.08)
+}
+
+pub fn GameStateDetector.state(detector: GameStateDetector) -> GameState {
+    detector.current
+}
+
+pub fn GameStateDetector.update(mut detector: GameStateDetector, now: f64, clues: [Clue]) -> GameState fails { athena.Invalid } {
+    if !std.f64.is_finite(now) {
+        fail athena.invalid("now must be finite")
+    }
+    // The best score wins; among equal scores the earliest clue wins, as a
+    // stable descending sort would have it.
+    let found = false
+    let best_phase = GamePhase.Uncertain
+    let best_score = 0.0
+    let second_score = 0.0
+    let have_second = false
+    for clue in clues {
+        let .Some(phase) = GamePhase.from_name(clue.phase) else { continue }
+        if phase == .Uncertain || !std.f64.is_finite(clue.score) { continue }
+        let score = std.f64.max(0.0, std.f64.min(1.0, clue.score))
+        if !found {
+            found = true
+            best_phase = phase
+            best_score = score
+        } else if score > best_score {
+            second_score = best_score
+            have_second = true
+            best_phase = phase
+            best_score = score
+        } else if !have_second || score > second_score {
+            second_score = score
+            have_second = true
+        }
+    }
+    if !found {
+        return detector.become_uncertain(now)
+    }
+    if best_score < detector.minimum_confidence || best_score - second_score < detector.ambiguity_margin {
+        return detector.become_uncertain(now)
+    }
+    if best_phase != detector.candidate {
+        detector.candidate = best_phase
+        detector.candidate_since = now
+    }
+    let held = std.f64.max(0.0, now - detector.candidate_since)
+    if held >= detector.holds.for_phase(best_phase) {
+        if detector.current.phase != best_phase {
+            detector.current = GameState { phase: best_phase, confidence: best_score, since: detector.candidate_since }
+        } else {
+            detector.current = GameState { phase: best_phase, confidence: best_score, since: detector.current.since }
+        }
+    } else if detector.current.phase == .Play && best_phase != .Play {
+        // Do not keep sending input while a non-play phase is accumulating.
+        detector.current = GameState { phase: .Uncertain, confidence: best_score, since: now }
+    }
+    detector.current
+}
+
+priv fn GameStateDetector.become_uncertain(mut detector: GameStateDetector, now: f64) -> GameState {
+    detector.candidate = .Uncertain
+    detector.candidate_since = now
+    if detector.current.phase != .Uncertain {
+        detector.current = GameState { phase: .Uncertain, confidence: 0.0, since: now }
+    }
+    detector.current
+}

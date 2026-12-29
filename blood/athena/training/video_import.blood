@@ -1,0 +1,109 @@
+// Bounded, offline timeline and encounter selection for imported videos.
+namespace athena.training
+
+pub const DEFAULT_GAP_SECONDS: f64 = 12.0
+pub const MAX_FRAME_BUDGET: u64 = 500
+
+/// Something seen at a moment of an imported video. Build one with
+/// `TimelineEvent.new`, which rejects a negative or non-finite timestamp,
+/// an empty or overlong kind, an overlong detail and a confidence outside
+/// [0, 1].
+pub struct TimelineEvent {
+    priv timestamp: f64
+    priv kind: str
+    priv detail: str
+    priv confidence: f64
+}
+
+pub fn TimelineEvent.new(timestamp: f64, kind: str, detail: str, confidence: f64) -> TimelineEvent fails { athena.Invalid } {
+    if !std.f64.is_finite(timestamp) || timestamp < 0.0 {
+        fail athena.invalid("timeline timestamp must be finite and non-negative")
+    }
+    if kind.is_empty() || std.text.char_count(kind) > 80 || std.text.char_count(detail) > 500 {
+        fail athena.invalid("timeline event text is invalid")
+    }
+    if !(confidence >= 0.0 && confidence <= 1.0) {
+        fail athena.invalid("timeline confidence must be in [0, 1]")
+    }
+    TimelineEvent { timestamp, kind: kind.clone(), detail: detail.clone(), confidence }
+}
+
+pub fn TimelineEvent.timestamp(event: TimelineEvent) -> f64 { event.timestamp }
+
+pub fn TimelineEvent.kind(event: TimelineEvent) -> str { event.kind.clone() }
+
+pub fn TimelineEvent.detail(event: TimelineEvent) -> str { event.detail.clone() }
+
+pub fn TimelineEvent.confidence(event: TimelineEvent) -> f64 { event.confidence }
+
+/// Splits events, in time order, wherever more than `gap_seconds` passes
+/// between one event and the next.
+pub fn group_encounters(events: [TimelineEvent], gap_seconds: f64) -> Vec<Vec<TimelineEvent>> fails { athena.Invalid } {
+    if gap_seconds <= 0.0 {
+        fail athena.invalid("gap_seconds must be positive")
+    }
+    let ordered = events.to_vec()
+    ordered.sort_by { (a: TimelineEvent, b: TimelineEvent) -> Ordering => earlier_first(a.timestamp, b.timestamp) }
+    let groups: Vec<Vec<TimelineEvent>> = []
+    let current: Vec<TimelineEvent> = []
+    let previous = 0.0
+    for event in ordered {
+        if !current.is_empty() && event.timestamp - previous > gap_seconds {
+            groups.push(std.mem.take(mut current))
+        }
+        previous = event.timestamp
+        current.push(event.clone())
+    }
+    if !current.is_empty() {
+        groups.push(move current)
+    }
+    groups
+}
+
+/// Up to `budget` distinct event times, spread evenly from first to last.
+pub fn choose_frame_times(events: [TimelineEvent], budget: u64) -> Vec<f64> fails { athena.Invalid } {
+    if budget == 0 || budget > MAX_FRAME_BUDGET {
+        fail athena.invalid("frame budget must be between 1 and 500")
+    }
+    let stamps: Vec<f64> = []
+    for event in events {
+        stamps.push(event.timestamp)
+    }
+    stamps.sort_by { (a: f64, b: f64) -> Ordering => earlier_first(a, b) }
+    let times: Vec<f64> = []
+    for stamp in stamps {
+        if times.is_empty() || times[times.len() - 1] != stamp {
+            times.push(stamp)
+        }
+    }
+    if times.len() <= budget {
+        return times
+    }
+    if budget == 1 {
+        return [times[times.len() / 2]]
+    }
+    let step = (times.len() - 1).to_f64() / (budget - 1).to_f64()
+    let chosen: Vec<f64> = []
+    for index in 0..budget {
+        chosen.push(times[std.f64.round_ties_even(index.to_f64() * step).to_u64()])
+    }
+    chosen
+}
+
+/// True when the frame's aspect ratio is within 0.02 of a supported one.
+pub fn supported_video(width: i64, height: i64, supported_ratios: [(i64, i64)]) -> bool {
+    if width <= 0 || height <= 0 {
+        return false
+    }
+    let ratio = width.to_f64() / height.to_f64()
+    for pair in supported_ratios {
+        if pair.1 > 0 && std.f64.abs(ratio - pair.0.to_f64() / pair.1.to_f64()) <= 0.02 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn earlier_first(a: f64, b: f64) -> Ordering {
+    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}

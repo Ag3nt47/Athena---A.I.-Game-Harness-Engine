@@ -1,0 +1,117 @@
+// Command-line entry point for Athena's non-invasive foundation build.
+namespace athena.cli
+
+priv const USAGE: str = "usage: athena [-h] [--version] preflight [--data-root DATA_ROOT] [--json]\n"
+
+priv const HELP: str = """
+usage: athena [-h] [--version] preflight [--data-root DATA_ROOT] [--json]
+
+Athena game-harness foundation
+
+commands:
+  preflight             run read-only safety and environment checks
+
+options:
+  -h, --help            show this help message and exit
+  --version             show the version and exit
+  --data-root DATA_ROOT folder Athena would keep its data in
+  --json                print the checks as JSON
+"""
+
+/// What the arguments ask for.
+pub enum Request {
+    Preflight { data_root: Option<str>, json: bool },
+    Version,
+    Help,
+    Misuse { complaint: str },
+}
+
+pub fn parse_arguments(arguments: [str]) -> Request {
+    let command_seen = false
+    let data_root: Option<str> = .None
+    let json = false
+    let index: u64 = 0
+    while index < arguments.len() {
+        let argument = arguments[index]
+        index += 1
+        if argument == "-h" || argument == "--help" {
+            return .Help
+        }
+        if argument == "--version" && !command_seen {
+            return .Version
+        }
+        if !command_seen {
+            if argument != "preflight" {
+                return .Misuse { complaint: "unknown command or option: $argument" }
+            }
+            command_seen = true
+            continue
+        }
+        if argument == "--json" {
+            json = true
+        } else if argument == "--data-root" {
+            if index >= arguments.len() {
+                return .Misuse { complaint: "--data-root expects a folder" }
+            }
+            data_root = .Some(arguments[index].clone())
+            index += 1
+        } else if argument.starts_with("--data-root=") {
+            data_root = .Some(argument["--data-root=".len()..argument.len()].clone())
+        } else {
+            return .Misuse { complaint: "unrecognized argument: $argument" }
+        }
+    }
+    if !command_seen {
+        return .Misuse { complaint: "a command is required: preflight" }
+    }
+    .Preflight { data_root, json }
+}
+
+/// The checks as text, one per line: PASS or WAIT, the name, then the detail.
+pub fn render_text(checks: [Check]) -> str {
+    let text = ""
+    for check in checks {
+        text.push(if check.passed { "PASS" } else { "WAIT" })
+        text.push("  ${check.name}: ${check.detail}\n")
+    }
+    text
+}
+
+/// The checks as the JSON Python's `json.dumps(..., indent=2)` writes.
+pub fn render_json(checks: Vec<Check>) -> str {
+    let text = std.json.encode_pretty_with(checks, std.json.PrettyOptions { escape_non_ascii: true })
+    text.push("\n")
+    text
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Disk.Native } {
+        run(std.os.args()) catch {
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}
+
+priv fn run(arguments: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, Disk } fails { std.sys.IoError } {
+    match move parse_arguments(arguments) {
+        .Help => {
+            std.sys.Stdio.write_out(HELP)?
+            0
+        },
+        .Version => {
+            std.sys.Stdio.write_out("Athena ${athena.VERSION}\n")?
+            0
+        },
+        .Misuse { complaint } => {
+            std.sys.Stdio.eprintln(USAGE.trim())
+            std.sys.Stdio.eprintln("athena: error: $complaint")
+            2
+        },
+        .Preflight { data_root, json } => {
+            let checks = run_preflight(data_root ?? default_data_root(), DEFAULT_MINIMUM_FREE_GIB)
+            std.sys.Stdio.write_out(if json { render_json(checks) } else { render_text(checks) })?
+            // WAIT entries describe unimplemented or disabled runtime features, not a failure.
+            0
+        },
+    }
+}

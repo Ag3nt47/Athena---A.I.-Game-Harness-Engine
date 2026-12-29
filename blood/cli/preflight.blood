@@ -1,0 +1,106 @@
+// Read-only preflight checks. This module never launches a game or enables input.
+namespace athena.cli
+
+pub const DEFAULT_MINIMUM_FREE_GIB: u64 = 50
+priv const GIB: u64 = 1073741824
+
+@derive(std.Json, Eq, Show)
+pub struct Check {
+    pub name: str
+    pub passed: bool
+    pub detail: str
+}
+
+/// Free disk space could not be measured for this path.
+@derive(Eq, Show)
+pub struct Unmeasured { pub path: str }
+
+/// How much room is left on the volume that holds a path.
+pub service Disk {
+    fn free_bytes(path: str) -> u64 fails { Unmeasured }
+}
+
+extern service FreeSpace {
+    fn probe(path: [u8], mut free: u64) -> i32 = "athena_free_bytes"
+}
+
+/// Asks the operating system.
+pub layer Disk.Native: Disk needs { FreeSpace } {
+    fn free_bytes(path: str) -> u64 fails { Unmeasured } {
+        let free: u64 = 0
+        if FreeSpace.probe(std.bytes.of_str(path), mut free) != 0 {
+            fail Unmeasured { path: path.clone() }
+        }
+        free
+    }
+}
+
+/// Always answers `free`, for tests.
+pub layer Disk.Fixed(free: u64): Disk {
+    fn free_bytes(path: str) -> u64 { free }
+}
+
+pub fn run_preflight(data_root: str, minimum_free_gib: u64) -> Vec<Check> needs { std.sys.Fs, Disk } {
+    let checks: Vec<Check> = []
+    let system = system_name()
+    checks.push(Check { name: "operating_system", passed: system == "Windows", detail: system })
+    checks.push(Check { name: "data_root_absolute", passed: is_absolute(data_root), detail: data_root.clone() })
+    checks.push(free_disk_check(data_root, minimum_free_gib))
+    checks.push(Check { name: "input_opt_in", passed: false, detail: "off by default; enable only in the future Windows runtime" })
+    checks.push(Check { name: "runtime_mode", passed: false, detail: "practice-range runtime not installed" })
+    checks
+}
+
+pub fn default_data_root() -> str needs { std.sys.Fs, std.sys.Env } {
+    if std.os.target() == .Windows && (std.sys.Fs.exists("D:\\") ?? false) {
+        return "D:/Agent47/Athena"
+    }
+    std.path.join_in(std.path.host_flavor(), std.sys.home_dir() ?? ".", "AthenaData")
+}
+
+/// The name Python's `platform.system()` gives this operating system.
+pub fn system_name() -> str {
+    match std.os.target() {
+        .Linux => "Linux",
+        .MacOs => "Darwin",
+        .Windows => "Windows",
+        .Wasm => "WASI",
+    }
+}
+
+priv fn is_absolute(path: str) -> bool {
+    match std.path.host_flavor() {
+        .Windows => std.path.is_fully_qualified_win(path),
+        .Posix => std.path.is_abs_in(.Posix, path),
+    }
+}
+
+priv fn free_disk_check(data_root: str, minimum_free_gib: u64) -> Check needs { std.sys.Fs, Disk } {
+    let .Some(existing) = existing_folder(data_root) else {
+        return Check { name: "free_disk", passed: false, detail: "data root parent does not exist" }
+    }
+    let free = Disk.free_bytes(existing) catch {
+        Unmeasured { .. } => return Check { name: "free_disk", passed: false, detail: "free space could not be measured" },
+    }
+    let detail = std.text.fmt_f64_fixed_ties_even(free.to_f64() / GIB.to_f64(), 1)
+    detail.push(" GiB free")
+    Check { name: "free_disk", passed: free / GIB >= minimum_free_gib, detail }
+}
+
+/// The data root if it exists, else its parent if that exists.
+priv fn existing_folder(data_root: str) -> Option<str> needs { std.sys.Fs } {
+    if std.sys.Fs.exists(data_root) ?? false {
+        return .Some(data_root.clone())
+    }
+    // A bare name such as `data` sits in the current folder, as in Python.
+    let parent = "."
+    if std.path.parent_view_in(std.path.host_flavor(), data_root) is .Some(found) {
+        if !found.is_empty() {
+            parent = found.to_owned()
+        }
+    }
+    if std.sys.Fs.exists(parent) ?? false {
+        return .Some(parent)
+    }
+    .None
+}
