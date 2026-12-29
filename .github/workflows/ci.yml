@@ -27,3 +27,51 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Exercise read-only preflight
         run: athena preflight --json
+
+  blood:
+    # The Blood port in blood/. Blood is pre-alpha, so the compiler is pinned
+    # to one release and its download is checked against a known SHA-256.
+    runs-on: ubuntu-latest
+    env:
+      BLOOD_VERSION: "0.0.26"
+      BLOOD_SHA256: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install the pinned Blood compiler
+        run: |
+          set -euo pipefail
+          archive="blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/$archive"
+          echo "${BLOOD_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - name: Test, check and lint the Blood port
+        working-directory: blood
+        run: |
+          set -euo pipefail
+          blood --version
+          blood test
+          blood check
+          blood lint
+      - name: Compare the Blood preflight with the Python one
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-deps .
+          (cd blood && blood build athena.cli.main -o "$RUNNER_TEMP/athena-blood")
+          # A data root with no existing parent keeps the free-space line fixed.
+          for mode in "" "--json"; do
+            athena preflight --data-root /athena-ci/missing/root $mode > "$RUNNER_TEMP/python.out"
+            "$RUNNER_TEMP/athena-blood" preflight --data-root /athena-ci/missing/root $mode > "$RUNNER_TEMP/blood.out"
+            diff "$RUNNER_TEMP/python.out" "$RUNNER_TEMP/blood.out"
+          done
+      - name: Compare the Blood logic with the Python logic
+        working-directory: blood
+        run: |
+          set -euo pipefail
+          blood build compare.main -o "$RUNNER_TEMP/athena-compare"
+          python compare/compare.py "$RUNNER_TEMP/athena-compare"
